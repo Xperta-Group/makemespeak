@@ -1,0 +1,82 @@
+"""Regras do percurso (atas 2 e 3):
+- as unidades desbloqueiam por ordem; learner.current_learning_level = unidade mais alta desbloqueada;
+- dentro de uma unidade, cada lição desbloqueia quando a anterior foi feita (com qualquer nota — ata 2);
+- o teste geral está sempre disponível numa unidade desbloqueada: passar (≥ 80%) conclui a unidade
+  e desbloqueia a seguinte, mesmo sem fazer as lições (saltar a unidade — ata 3);
+- o tutor também pode desbloquear a unidade seguinte (ata 2).
+"""
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..models import ContentItem, Learner, LearnerLessonProgress, Lesson, Unit
+
+
+def progress_map(db: Session, learner: Learner) -> dict[int, LearnerLessonProgress]:
+    rows = db.scalars(select(LearnerLessonProgress).where(LearnerLessonProgress.learner_id == learner.user_id))
+    return {r.lesson_id: r for r in rows}
+
+
+def unit_status(unit: Unit, learner: Learner, progress: dict[int, LearnerLessonProgress]) -> str:
+    if unit.learning_level > learner.current_learning_level:
+        return "locked"
+    test = next((l for l in unit.lessons if l.is_test), None)
+    if unit.learning_level < learner.current_learning_level or (
+        test and progress.get(test.lesson_id) and progress[test.lesson_id].passed
+    ):
+        return "done"
+    return "current"
+
+
+def build_path(db: Session, learner: Learner) -> dict:
+    progress = progress_map(db, learner)
+    units = db.scalars(select(Unit).order_by(Unit.learning_level)).all()
+    out, next_lesson = [], None
+    for unit in units:
+        u_status = unit_status(unit, learner, progress)
+        lessons, previous_done = [], True
+        for lesson in unit.lessons:
+            p = progress.get(lesson.lesson_id)
+            if u_status == "locked":
+                status = "locked"
+            elif lesson.is_test:
+                status = "done" if p and p.passed else "available"
+            elif p:
+                status = "done"
+            elif previous_done or u_status == "done":
+                status = "available"
+            else:
+                status = "locked"
+            if not lesson.is_test:
+                previous_done = p is not None
+            if next_lesson is None and status == "available":
+                next_lesson = lesson.lesson_id
+            lessons.append({
+                "lesson_id": lesson.lesson_id,
+                "title": lesson.title,
+                "is_test": lesson.is_test,
+                "status": status,
+                "best_score": p.best_score if p else None,
+                "item_count": len(lesson.items),
+            })
+        out.append({
+            "unit_id": unit.unit_id,
+            "level": unit.learning_level,
+            "title": unit.title,
+            "description": unit.description,
+            "status": u_status,
+            "lessons": lessons,
+        })
+    return {"units": out, "next_lesson_id": next_lesson}
+
+
+def lesson_unlocked(db: Session, learner: Learner, lesson: Lesson) -> bool:
+    path = build_path(db, learner)
+    for unit in path["units"]:
+        for l in unit["lessons"]:
+            if l["lesson_id"] == lesson.lesson_id:
+                return l["status"] != "locked"
+    return False
+
+
+def item_unlocked(db: Session, learner: Learner, item: ContentItem) -> bool:
+    return item.lesson is not None and lesson_unlocked(db, learner, item.lesson)

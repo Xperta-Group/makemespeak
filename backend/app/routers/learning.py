@@ -1,0 +1,245 @@
+"""Percurso, lições, tentativas, progresso e exercícios atribuídos (aprendiz)."""
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import JSONResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..database import get_db
+from ..models import (
+    Assignment, Attempt, AttemptSoundDetail, ContentItem, IpaSymbol, Learner, LearnerLessonProgress, Lesson,
+)
+from ..security import current_learner
+from ..services import assessment
+from ..services.course import PASS_MARK
+from ..services.phonetics import compare, tokenize
+from ..services.progress import build_path, item_unlocked, lesson_unlocked
+
+router = APIRouter(prefix="/api", tags=["aprendizagem"])
+
+MAX_UPLOAD = 15 * 1024 * 1024  # ~8 min de áudio a 16 kHz; só para evitar abusos
+
+
+def item_dict(item: ContentItem) -> dict:
+    return {
+        "contentitem_id": item.contentitem_id,
+        "text": item.item_text,
+        "expected_ipa": item.expected_ipa,
+        "sounds": tokenize(item.expected_ipa),
+        "target_symbol": item.target_symbol,
+        "content_type": item.content_type.value,
+        "difficulty": item.difficulty_level,
+        "learning_level": item.learning_level,
+        "lesson_id": item.lesson_id,
+    }
+
+
+@router.get("/path")
+def get_path(learner: Learner = Depends(current_learner), db: Session = Depends(get_db)):
+    return build_path(db, learner)
+
+
+@router.get("/lessons/{lesson_id}")
+def get_lesson(lesson_id: int, learner: Learner = Depends(current_learner), db: Session = Depends(get_db)):
+    lesson = db.get(Lesson, lesson_id)
+    if lesson is None:
+        raise HTTPException(404, "Lição não encontrada")
+    if not lesson_unlocked(db, learner, lesson):
+        raise HTTPException(403, "Esta lição ainda está bloqueada")
+    return {
+        "lesson_id": lesson.lesson_id,
+        "title": lesson.title,
+        "is_test": lesson.is_test,
+        "unit": {"level": lesson.unit.learning_level, "title": lesson.unit.title},
+        "pass_mark": PASS_MARK if lesson.is_test else None,
+        "items": [item_dict(i) for i in lesson.items],
+    }
+
+
+@router.post("/attempts")
+async def create_attempt(
+    contentitem_id: int = Form(...),
+    assignment_id: int | None = Form(None),
+    audio: UploadFile = File(...),
+    learner: Learner = Depends(current_learner),
+    db: Session = Depends(get_db),
+):
+    item = db.get(ContentItem, contentitem_id)
+    if item is None:
+        raise HTTPException(404, "Exercício não encontrado")
+    assignment = None
+    if assignment_id is not None:
+        assignment = db.get(Assignment, assignment_id)
+        if assignment is None or assignment.learner_id != learner.user_id or assignment.contentitem_id != item.contentitem_id:
+            raise HTTPException(403, "Este exercício não te foi atribuído")
+    elif not item_unlocked(db, learner, item):
+        raise HTTPException(403, "Este exercício ainda está bloqueado")
+
+    data = await audio.read(MAX_UPLOAD + 1)  # o áudio só vive nesta variável (nunca é guardado)
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "Gravação demasiado grande")
+    try:
+        samples = assessment.read_wav(data)
+        del data
+        assessment.check_audio(samples)
+        recognised = assessment.get_engine().recognise(samples)
+    except assessment.AssessmentError as exc:
+        status = 503 if exc.code == "ENGINE_UNAVAILABLE" else 422
+        return JSONResponse({"code": exc.code, "detail": str(exc)}, status_code=status)
+    finally:
+        samples = None  # descartar o áudio (SRS: nunca guardar)
+
+    sounds, score = compare(item.expected_ipa, recognised)
+
+    symbols = {s.symbol_char: s.ipa_symbol_id for s in db.scalars(select(IpaSymbol))}
+
+    def symbol_id(ch: str | None) -> int | None:
+        if ch is None:
+            return None
+        if ch not in symbols:
+            s = IpaSymbol(symbol_char=ch[:16])
+            db.add(s)
+            db.flush()
+            symbols[ch] = s.ipa_symbol_id
+        return symbols[ch]
+
+    attempt = Attempt(learner_id=learner.user_id, contentitem_id=item.contentitem_id,
+                      recognised_ipa=recognised, score=score)
+    for pos, s in enumerate(sounds, start=1):
+        attempt.sounds.append(AttemptSoundDetail(
+            sequence_order=pos, is_match=s.match,
+            expected_symbol_id=symbol_id(s.expected), recognised_symbol_id=symbol_id(s.recognised),
+        ))
+    db.add(attempt)
+    if assignment is not None:
+        assignment.best_score = max(assignment.best_score or 0, score)
+        if assignment.completed_at is None:
+            assignment.completed_at = datetime.now(timezone.utc)
+    db.commit()
+
+    return {
+        "attempt_id": attempt.attempt_id,
+        "score": score,
+        "expected_ipa": item.expected_ipa,
+        "recognised_ipa": recognised,
+        "sounds": [{"expected": s.expected, "recognised": s.recognised, "match": s.match} for s in sounds],
+    }
+
+
+@router.post("/lessons/{lesson_id}/complete")
+def complete_lesson(lesson_id: int, learner: Learner = Depends(current_learner), db: Session = Depends(get_db)):
+    """Fecha uma lição: a nota é a média da última tentativa de cada exercício."""
+    lesson = db.get(Lesson, lesson_id)
+    if lesson is None or not lesson_unlocked(db, learner, lesson):
+        raise HTTPException(404, "Lição não encontrada")
+    scores = []
+    for item in lesson.items:
+        last = db.scalar(
+            select(Attempt.score).where(Attempt.learner_id == learner.user_id, Attempt.contentitem_id == item.contentitem_id)
+            .order_by(Attempt.attempted_at.desc(), Attempt.attempt_id.desc()).limit(1)
+        )
+        if last is None:
+            raise HTTPException(400, f"Falta fazer: {item.item_text}")
+        scores.append(last)
+    score = round(sum(scores) / len(scores))
+    passed = score >= PASS_MARK if lesson.is_test else True
+
+    p = db.get(LearnerLessonProgress, (learner.user_id, lesson.lesson_id))
+    if p is None:
+        p = LearnerLessonProgress(learner_id=learner.user_id, lesson_id=lesson.lesson_id, best_score=score, passed=passed)
+        db.add(p)
+    else:
+        p.best_score = max(p.best_score, score)
+        p.passed = p.passed or passed
+        p.completed_at = datetime.now(timezone.utc)
+
+    unit_completed = False
+    if lesson.is_test and passed:
+        unit_completed = True
+        learner.current_learning_level = min(4, max(learner.current_learning_level, lesson.unit.learning_level + 1))
+    db.commit()
+    path = build_path(db, learner)
+    return {"score": score, "passed": passed, "is_test": lesson.is_test, "pass_mark": PASS_MARK,
+            "unit_completed": unit_completed, "next_lesson_id": path["next_lesson_id"]}
+
+
+@router.get("/progress")
+def get_progress(learner: Learner = Depends(current_learner), db: Session = Depends(get_db)):
+    return learner_stats(db, learner)
+
+
+def learner_stats(db: Session, learner: Learner) -> dict:
+    attempts = db.scalars(
+        select(Attempt).where(Attempt.learner_id == learner.user_id).order_by(Attempt.attempted_at.desc())
+    ).all()
+
+    # Precisão média por dia, nos últimos 7 dias (FR-11)
+    today = datetime.now(timezone.utc).date()
+    by_day: dict = defaultdict(list)
+    for a in attempts:
+        d = a.attempted_at.date() if a.attempted_at else today
+        if (today - d).days < 7:
+            by_day[d].append(a.score)
+    days = []
+    for back in range(6, -1, -1):
+        d = today - timedelta(days=back)
+        vals = by_day.get(d)
+        days.append({"date": d.isoformat(), "accuracy": round(sum(vals) / len(vals)) if vals else None})
+    recent7 = [s for v in by_day.values() for s in v]
+
+    # Sons que mais falham (FR-12)
+    per_sound: dict[str, list[bool]] = defaultdict(list)
+    symbols = {s.ipa_symbol_id: s.symbol_char for s in db.scalars(select(IpaSymbol))}
+    for a in attempts:
+        for s in a.sounds:
+            per_sound[symbols.get(s.expected_symbol_id, "?")].append(s.is_match)
+    weak = sorted(
+        ({"sound": k, "accuracy": round(100 * sum(v) / len(v)), "count": len(v)} for k, v in per_sound.items() if len(v) >= 2),
+        key=lambda x: (x["accuracy"], -x["count"]),
+    )
+    weak = [w for w in weak if w["accuracy"] < 100][:5]
+
+    # Precisão por exercício (FR-11)
+    per_item: dict[int, list[Attempt]] = defaultdict(list)
+    for a in attempts:
+        per_item[a.contentitem_id].append(a)
+    items = [{
+        "contentitem_id": cid,
+        "text": lst[0].item.item_text,
+        "attempts": len(lst),
+        "last_score": lst[0].score,
+        "best_score": max(x.score for x in lst),
+    } for cid, lst in list(per_item.items())[:10]]
+
+    return {
+        "total_attempts": len(attempts),
+        "average": round(sum(a.score for a in attempts) / len(attempts)) if attempts else None,
+        "accuracy_7d": round(sum(recent7) / len(recent7)) if recent7 else None,
+        "days": days,
+        "weak_sounds": weak,
+        "items": items,
+        "recent": [{
+            "text": a.item.item_text, "score": a.score, "date": a.attempted_at.isoformat() if a.attempted_at else None,
+        } for a in attempts[:8]],
+        "current_level": learner.current_learning_level,
+    }
+
+
+@router.get("/assignments")
+def my_assignments(learner: Learner = Depends(current_learner), db: Session = Depends(get_db)):
+    rows = db.scalars(
+        select(Assignment).where(Assignment.learner_id == learner.user_id).order_by(Assignment.created_at.desc())
+    ).all()
+    return [assignment_dict(a) for a in rows]
+
+
+def assignment_dict(a: Assignment) -> dict:
+    return {
+        "assignment_id": a.assignment_id,
+        "item": item_dict(a.item),
+        "created_at": a.created_at.isoformat() if a.created_at else None,
+        "completed": a.completed_at is not None,
+        "best_score": a.best_score,
+    }

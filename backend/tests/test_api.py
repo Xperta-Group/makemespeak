@@ -1,0 +1,226 @@
+"""Testes da API com um motor de avaliação falso (devolve o IPA que o teste escolher).
+Correr na pasta backend: python -m pytest"""
+import io
+import os
+import wave
+
+import numpy as np
+import pytest
+
+os.environ["DATABASE_URL"] = "sqlite:///./test.db"
+os.environ["JWT_SECRET"] = "test-secret-with-at-least-32-bytes!!"
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.main import app  # noqa: E402
+from app.services import assessment  # noqa: E402
+
+
+class FakeEngine:
+    name = "fake"
+    next_ipa = ""
+
+    def recognise(self, samples):
+        return FakeEngine.next_ipa
+
+
+def make_wav(kind: str = "speech") -> bytes:
+    sr = 16000
+    rng = np.random.default_rng(0)
+    if kind == "speech":  # silêncio + "voz" + silêncio, como numa gravação real
+        t = np.arange(int(sr * 0.6)) / sr
+        voice = 0.4 * np.sin(2 * np.pi * 180 * t) * np.hanning(len(t))
+        quiet = 0.001 * rng.standard_normal(int(sr * 0.3))
+        x = np.concatenate([quiet, voice, quiet])
+    elif kind == "silence":
+        x = 0.0005 * rng.standard_normal(sr)
+    else:  # ruído forte e constante
+        x = 0.3 * rng.standard_normal(sr)
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
+    return buf.getvalue()
+
+
+@pytest.fixture(scope="module")
+def client():
+    if os.path.exists("test.db"):
+        os.remove("test.db")
+    assessment.get_engine = lambda: FakeEngine()  # type: ignore
+    with TestClient(app) as c:
+        yield c
+    os.remove("test.db")
+
+
+def register(client, email, name="Ana"):
+    r = client.post("/api/auth/register", json={"display_name": name, "email": email, "password": "segredo1"})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['token']}"}
+
+
+def attempt(client, h, item_id, ipa, kind="speech", assignment_id=None):
+    FakeEngine.next_ipa = ipa
+    data = {"contentitem_id": str(item_id)}
+    if assignment_id:
+        data["assignment_id"] = str(assignment_id)
+    return client.post("/api/attempts", headers=h, data=data,
+                       files={"audio": ("a.wav", make_wav(kind), "audio/wav")})
+
+
+def test_auth(client):
+    h = register(client, "ana@x.pt")
+    assert client.get("/api/me", headers=h).json()["active_mode"] == "LEARNER"
+    assert client.post("/api/auth/register", json={"display_name": "A", "email": "ana@x.pt", "password": "segredo1"}).status_code == 409
+    assert client.post("/api/auth/login", json={"email": "ana@x.pt", "password": "errada"}).status_code == 401
+    assert client.post("/api/auth/login", json={"email": "ANA@x.pt", "password": "segredo1"}).status_code == 200
+    assert client.get("/api/me").status_code == 401
+
+
+def test_path_and_lesson_flow(client):
+    h = register(client, "bruno@x.pt")
+    path = client.get("/api/path", headers=h).json()
+    units = path["units"]
+    assert [u["title"] for u in units] == ["Alfabeto fonético", "Sons difíceis", "Palavras", "Frases"]
+    assert [u["status"] for u in units] == ["current", "locked", "locked", "locked"]
+    first, second = units[0]["lessons"][0], units[0]["lessons"][1]
+    assert first["status"] == "available" and second["status"] == "locked"
+    assert units[0]["lessons"][-1]["is_test"] and units[0]["lessons"][-1]["status"] == "available"
+    assert path["next_lesson_id"] == first["lesson_id"]
+    assert client.get(f"/api/lessons/{second['lesson_id']}", headers=h).status_code == 403
+
+    lesson = client.get(f"/api/lessons/{first['lesson_id']}", headers=h).json()
+    item = lesson["items"][0]
+    assert item["text"] == "pá" and item["sounds"] == ["p", "a"] and item["target_symbol"] == "a"
+
+    # não se pode fechar a lição sem fazer todos os exercícios
+    assert client.post(f"/api/lessons/{first['lesson_id']}/complete", headers=h).status_code == 400
+
+    r = attempt(client, h, item["contentitem_id"], "p ɐ")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["score"] == 50 and body["sounds"][1] == {"expected": "a", "recognised": "ɐ", "match": False}
+    for it in lesson["items"]:
+        assert attempt(client, h, it["contentitem_id"], " ".join(it["sounds"])).json()["score"] == 100
+
+    done = client.post(f"/api/lessons/{first['lesson_id']}/complete", headers=h).json()
+    assert done["score"] == 100 and done["passed"] and done["next_lesson_id"] == second["lesson_id"]
+    path = client.get("/api/path", headers=h).json()
+    assert path["units"][0]["lessons"][0]["status"] == "done"
+    assert path["units"][0]["lessons"][1]["status"] == "available"
+
+
+def test_skip_unit_with_test(client):
+    h = register(client, "carla@x.pt")
+    unit1 = client.get("/api/path", headers=h).json()["units"][0]
+    test_id = unit1["lessons"][-1]["lesson_id"]
+    test = client.get(f"/api/lessons/{test_id}", headers=h).json()
+    assert test["is_test"] and test["pass_mark"] == 80
+
+    # chumbar: tudo errado
+    for it in test["items"]:
+        attempt(client, h, it["contentitem_id"], "m m")
+    r = client.post(f"/api/lessons/{test_id}/complete", headers=h).json()
+    assert not r["passed"] and not r["unit_completed"]
+    assert client.get("/api/path", headers=h).json()["units"][1]["status"] == "locked"
+
+    # passar: salta a unidade 1 inteira
+    for it in test["items"]:
+        attempt(client, h, it["contentitem_id"], " ".join(it["sounds"]))
+    r = client.post(f"/api/lessons/{test_id}/complete", headers=h).json()
+    assert r["passed"] and r["unit_completed"]
+    units = client.get("/api/path", headers=h).json()["units"]
+    assert units[0]["status"] == "done" and units[1]["status"] == "current"
+    assert all(l["status"] != "locked" for l in units[0]["lessons"])
+    assert client.get("/api/me", headers=h).json()["current_level"] == 2
+
+
+def test_audio_errors(client):
+    h = register(client, "dina@x.pt")
+    item = client.get("/api/path", headers=h).json()["units"][0]["lessons"][0]
+    item_id = client.get(f"/api/lessons/{item['lesson_id']}", headers=h).json()["items"][0]["contentitem_id"]
+    assert attempt(client, h, item_id, "p a", kind="silence").json()["code"] == "NO_SPEECH"
+    assert attempt(client, h, item_id, "p a", kind="noise").json()["code"] == "TOO_NOISY"
+    r = client.post("/api/attempts", headers=h, data={"contentitem_id": str(item_id)},
+                    files={"audio": ("a.wav", b"isto nao e um wav", "audio/wav")})
+    assert r.status_code == 422 and r.json()["code"] == "BAD_AUDIO"
+    # unidade bloqueada
+    locked_unit = client.get("/api/path", headers=h).json()["units"][2]["lessons"][0]
+    assert client.get(f"/api/lessons/{locked_unit['lesson_id']}", headers=h).status_code == 403
+
+
+def test_tutor_flow(client):
+    tutor_h = register(client, "prof@x.pt", "Professora Rita")
+    me = client.patch("/api/me", headers=tutor_h, json={"active_mode": "TUTOR"}).json()
+    code = me["tutor_code"]
+    assert me["active_mode"] == "TUTOR" and len(code) == 8
+
+    # não se pode associar a si próprio
+    assert client.post("/api/me/tutor", headers=tutor_h, json={"tutor_code": code, "display_name": "Rita"}).status_code == 400
+    assert client.post("/api/me/tutor", headers=tutor_h, json={"tutor_code": "ZZZZZZZZ", "display_name": "x"}).status_code == 404
+
+    kid = register(client, "joao@x.pt", "João")
+    r = client.post("/api/me/tutor", headers=kid, json={"tutor_code": code.lower(), "display_name": "Joãozinho"})
+    assert r.status_code == 200 and r.json()["status"] == "PENDING" and r.json()["tutor_name"] == "Professora Rita"
+    assert client.post("/api/me/tutor", headers=kid, json={"tutor_code": code, "display_name": "x"}).status_code == 409
+
+    dash = client.get("/api/tutor", headers=tutor_h).json()
+    assert dash["pending"][0]["name"] == "Joãozinho" and dash["students"] == []
+    assert client.post(f"/api/tutor/requests/{dash['pending'][0]['association_id']}/approve", headers=tutor_h).json()["ok"]
+    dash = client.get("/api/tutor", headers=tutor_h).json()
+    kid_id = dash["students"][0]["learner_id"]
+
+    # atribuir um exercício de uma unidade que o aluno ainda não desbloqueou
+    content = client.get("/api/content?q=carro", headers=tutor_h).json()
+    carro = next(c for c in content if c["learning_level"] == 2)
+    assert client.post(f"/api/tutor/students/{kid_id}/assignments", headers=tutor_h,
+                       json={"contentitem_ids": [carro["contentitem_id"]]}).json()["ok"]
+    mine = client.get("/api/assignments", headers=kid).json()
+    assert mine[0]["item"]["text"] == "carro" and not mine[0]["completed"]
+
+    # sem a tarefa, o exercício está bloqueado; através da tarefa, pode fazer-se
+    assert attempt(client, kid, carro["contentitem_id"], "k a ʁ u").status_code == 403
+    r = attempt(client, kid, carro["contentitem_id"], "k a ɾ u", assignment_id=mine[0]["assignment_id"])
+    assert r.json()["score"] == 75
+    assert client.get("/api/assignments", headers=kid).json()[0]["completed"]
+
+    detail = client.get(f"/api/tutor/students/{kid_id}", headers=tutor_h).json()
+    assert detail["stats"]["total_attempts"] == 1 and detail["level"] == 1
+    assert client.post(f"/api/tutor/students/{kid_id}/unlock-next", headers=tutor_h).json()["level"] == 2
+    assert client.get("/api/path", headers=kid).json()["units"][1]["status"] == "current"
+
+    # o aprendiz não vê dados do tutor
+    assert client.get("/api/tutor", headers=kid).status_code == 403
+
+
+def test_progress(client):
+    h = register(client, "eva@x.pt")
+    lesson = client.get("/api/path", headers=h).json()["units"][0]["lessons"][0]
+    items = client.get(f"/api/lessons/{lesson['lesson_id']}", headers=h).json()["items"]
+    attempt(client, h, items[0]["contentitem_id"], "p ɐ")   # /a/ falha
+    attempt(client, h, items[1]["contentitem_id"], "ʃ ɐ")   # /a/ falha
+    attempt(client, h, items[2]["contentitem_id"], "p ɛ")   # certo
+    p = client.get("/api/progress", headers=h).json()
+    assert p["total_attempts"] == 3 and p["average"] == round((50 + 50 + 100) / 3)
+    assert p["weak_sounds"][0]["sound"] == "a" and p["weak_sounds"][0]["accuracy"] == 0
+    assert p["days"][-1]["accuracy"] == p["average"] and len(p["days"]) == 7
+
+
+def test_admin(client):
+    h = register(client, "naoadmin@x.pt")
+    assert client.get("/api/admin/lessons", headers=h).status_code == 403
+    tok = client.post("/api/auth/login", json={"email": "admin@makemespeak.pt", "password": "admin123"}).json()["token"]
+    a = {"Authorization": f"Bearer {tok}"}
+    lessons = client.get("/api/admin/lessons", headers=a).json()
+    target = next(l for l in lessons if l["unit_level"] == 3 and not l["is_test"])
+    new = client.post("/api/admin/content", headers=a, json={
+        "text": "escola", "expected_ipa": "/ɨʃˈkɔlɐ/", "content_type": "WORD", "lesson_id": target["lesson_id"], "difficulty": 2,
+    }).json()
+    assert new["learning_level"] == 3 and new["sounds"] == ["ɨ", "ʃ", "k", "ɔ", "l", "ɐ"]
+    upd = client.put(f"/api/admin/content/{new['contentitem_id']}", headers=a, json={
+        "text": "Escola", "expected_ipa": "/ɨʃˈkɔlɐ/", "content_type": "WORD", "lesson_id": target["lesson_id"], "difficulty": 3,
+    }).json()
+    assert upd["text"] == "Escola" and upd["difficulty"] == 3
+    assert client.delete(f"/api/admin/content/{new['contentitem_id']}", headers=a).json()["ok"]

@@ -1,0 +1,286 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Component, OnDestroy, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { API_URL, AttemptResult, Item } from '../core/api';
+import { errorInfo } from '../core/assessment-errors';
+import { soundInfo } from '../core/phonetics';
+import { Recorder, RecorderError } from '../core/recorder';
+import { canSpeak, speak } from '../core/speech';
+import { Icon } from './icon';
+import { Mouth } from './mouth';
+
+type State = 'idle' | 'recording' | 'sending' | 'result' | 'error';
+
+/**
+ * Um exercício: mostra a palavra/frase e o IPA, grava, envia para avaliação
+ * e mostra o resultado som a som (SRS FR-01 a FR-08).
+ */
+@Component({
+  selector: 'mms-exercise',
+  imports: [Icon, Mouth],
+  template: `
+    <div class="card prompt">
+      @if (target(); as t) {
+        <div class="target">Som em foco: <span class="ipa">/{{ t.symbol }}/</span> — {{ t.name }}</div>
+      }
+      <div class="text">{{ item().text }}</div>
+      <div class="ipa big">{{ item().expected_ipa }}</div>
+      @if (speakable) {
+        <button class="listen" type="button" (click)="listen()">
+          <mms-icon name="speaker" [size]="16" /> Ouvir
+        </button>
+      }
+    </div>
+
+    @switch (state()) {
+      @case ('result') {
+        @if (result(); as r) {
+          <div class="result">
+            <div class="label">Esperado</div>
+            <div class="sounds">
+              @for (s of r.sounds; track $index) {
+                <span class="chip ipa">{{ s.expected }}</span>
+              }
+            </div>
+            <div class="label">Disseste</div>
+            <div class="sounds">
+              @for (s of r.sounds; track $index) {
+                <span class="chip ipa" [class.ok]="s.match" [class.bad]="!s.match">{{ s.recognised ?? '–' }}</span>
+              }
+            </div>
+
+            <div class="score" [class.perfect]="r.score === 100">
+              @if (r.score === 100) {
+                <mms-icon name="check" [size]="18" [stroke]="3" /> Perfeito!
+              } @else {
+                {{ correct() }} de {{ r.sounds.length }} sons certos
+              }
+              <div class="progress-bar"><span [style.width.%]="r.score"></span></div>
+            </div>
+
+            @for (h of hints(); track h.expected) {
+              <div class="card hint">
+                <div class="hint-title">
+                  <mms-icon name="x" [size]="14" [stroke]="3" />
+                  <span class="ipa">/{{ h.expected }}/</span>
+                  @if (h.recognised) { <span class="muted">— disseste <span class="ipa">/{{ h.recognised }}/</span></span> }
+                  @else { <span class="muted">— não se ouviu</span> }
+                </div>
+                @if (h.info) {
+                  <p>{{ h.info.howTo }}</p>
+                  <mms-mouth [symbol]="h.expected" />
+                }
+              </div>
+            }
+          </div>
+        }
+      }
+      @case ('error') {
+        <div class="card error-box">
+          <mms-icon name="warning" [size]="28" [stroke]="1.8" />
+          <div>
+            <div class="title">{{ error().title }}</div>
+            <div class="muted">{{ error().fix }}</div>
+            @if (errorDetail()) { <div class="detail">Detalhe técnico: {{ errorDetail() }}</div> }
+          </div>
+        </div>
+      }
+    }
+
+    <div class="spacer"></div>
+
+    @if (state() === 'result' && !allowRetry()) {
+      <button class="btn" (click)="finish()">Continuar</button>
+    } @else if (state() === 'result') {
+      <div class="row">
+        <button class="btn secondary" (click)="reset()"><mms-icon name="refresh" [size]="18" /> Tentar de novo</button>
+        <button class="btn" (click)="finish()">Continuar</button>
+      </div>
+    } @else {
+      <div class="record-area">
+        @if (state() === 'recording') {
+          <div class="wave" aria-hidden="true">
+            @for (l of recorder.levels(); track $index) {
+              <span [style.height.px]="6 + l * 38"></span>
+            }
+          </div>
+        }
+        <button class="rec" [class.stop]="state() === 'recording'" [disabled]="state() === 'sending'"
+                (click)="state() === 'recording' ? stop() : start()"
+                [attr.aria-label]="state() === 'recording' ? 'Parar e avaliar' : 'Gravar'">
+          @switch (state()) {
+            @case ('recording') { <span class="square"></span> }
+            @case ('sending') { <span class="spinner"></span> }
+            @default { <mms-icon name="mic" [size]="28" /> }
+          }
+        </button>
+        <div class="muted hint-text">
+          @switch (state()) {
+            @case ('recording') { {{ timeLabel() }} · Toca para parar }
+            @case ('sending') { A ouvir a tua pronúncia… }
+            @case ('error') { Toca para tentar de novo }
+            @default { Toca e diz em voz alta }
+          }
+        </div>
+      </div>
+      @if (state() === 'error' && attempted()) {
+        <button class="btn secondary" (click)="finish()">Continuar sem repetir</button>
+      }
+    }
+  `,
+  styles: `
+    :host { display: flex; flex-direction: column; flex: 1; }
+    .prompt { text-align: center; padding: 22px 16px; }
+    .target { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px; }
+    .text { font-size: 1.5rem; font-weight: 700; }
+    .big { font-size: 1.2rem; margin: 4px 0 2px; color: var(--text-muted); }
+    .listen {
+      margin-top: 12px; display: inline-flex; align-items: center; gap: 6px; border: none; cursor: pointer;
+      background: var(--surface-2); color: var(--text); border-radius: 999px; padding: 8px 16px; font: inherit; font-size: 0.85rem;
+    }
+    .result { margin-top: 8px; }
+    .sounds { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+    .chip {
+      min-width: 30px; height: 34px; padding: 0 6px; border-radius: 8px; background: var(--surface);
+      display: inline-flex; align-items: center; justify-content: center; font-size: 1rem;
+    }
+    .chip.ok { background: color-mix(in srgb, var(--ok) 22%, transparent); color: var(--ok); }
+    .chip.bad { background: var(--error-bg); color: var(--error); font-weight: 700; }
+    .score { font-weight: 600; font-size: 0.9rem; margin: 6px 0 12px; display: flex; flex-direction: column; gap: 8px; }
+    .score.perfect { color: var(--ok); flex-direction: column; }
+    .hint-title { display: flex; align-items: center; gap: 6px; font-weight: 700; flex-wrap: wrap; }
+    .hint-title mms-icon { color: var(--error); }
+    .hint p { font-size: 0.85rem; margin: 6px 0 10px; }
+    .error-box { display: flex; gap: 12px; align-items: flex-start; margin-top: 8px; }
+    .error-box mms-icon { color: var(--error); }
+    .error-box .title { font-weight: 700; margin-bottom: 4px; }
+    .detail { font-size: 0.7rem; color: var(--text-muted); opacity: 0.75; margin-top: 6px; }
+    .record-area { display: flex; flex-direction: column; align-items: center; padding: 12px 0 8px; }
+    .wave { display: flex; align-items: center; gap: 3px; height: 48px; margin-bottom: 14px; }
+    .wave span { width: 4px; border-radius: 2px; background: var(--text); transition: height 0.05s; }
+    .rec {
+      width: 76px; height: 76px; border-radius: 50%; border: none; cursor: pointer;
+      background: var(--primary); color: var(--on-primary);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .rec.stop { outline: 6px solid var(--surface-2); background: var(--error); }
+    .rec:disabled { opacity: 0.7; }
+    .square { width: 24px; height: 24px; border-radius: 6px; background: #fff; }
+    .spinner {
+      width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--on-primary);
+      border-top-color: transparent; animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .hint-text { margin-top: 10px; font-variant-numeric: tabular-nums; }
+    .row { display: flex; gap: 10px; }
+    .row .btn { flex: 1; }
+  `,
+})
+export class Exercise implements OnDestroy {
+  readonly item = input.required<Item>();
+  readonly assignmentId = input<number | null>(null);
+  /** Nos testes não se repete (a nota conta a primeira tentativa). */
+  readonly allowRetry = input(true);
+  /** Emite a pontuação da última tentativa quando o aprendiz carrega em Continuar. */
+  readonly done = output<number>();
+
+  protected readonly recorder = inject(Recorder);
+  private readonly http = inject(HttpClient);
+  protected readonly speakable = canSpeak();
+
+  protected readonly state = signal<State>('idle');
+  protected readonly result = signal<AttemptResult | null>(null);
+  protected readonly errorCode = signal<string>('UNKNOWN');
+  protected readonly errorDetail = signal('');
+  protected readonly attempted = signal(false);
+  protected readonly elapsed = signal(0);
+  private timer?: ReturnType<typeof setInterval>;
+
+  protected readonly target = computed(() => soundInfo(this.item().target_symbol));
+  protected readonly error = computed(() => errorInfo(this.errorCode()));
+  protected readonly correct = computed(() => this.result()?.sounds.filter((s) => s.match).length ?? 0);
+  protected readonly timeLabel = computed(() => {
+    const t = this.elapsed();
+    return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  });
+  /** Uma dica por som errado (no máximo 2, para não sobrecarregar). */
+  protected readonly hints = computed(() => {
+    const seen = new Set<string>();
+    return (this.result()?.sounds ?? [])
+      .filter((s) => !s.match && !seen.has(s.expected) && seen.add(s.expected))
+      .slice(0, 2)
+      .map((s) => ({ ...s, info: soundInfo(s.expected) }));
+  });
+
+  constructor() {
+    // Quando a lição passa à palavra seguinte, o exercício recomeça do zero
+    effect(() => {
+      this.item();
+      untracked(() => {
+        clearInterval(this.timer);
+        if (this.recorder.recording()) this.recorder.cancel();
+        this.result.set(null);
+        this.attempted.set(false);
+        this.state.set('idle');
+      });
+    });
+  }
+
+  protected listen(): void {
+    speak(this.item().text);
+  }
+
+  protected async start(): Promise<void> {
+    try {
+      await this.recorder.start();
+      this.state.set('recording');
+      this.elapsed.set(0);
+      this.timer = setInterval(() => this.elapsed.update((s) => s + 1), 1000);
+    } catch (e) {
+      if (e instanceof RecorderError) this.fail(e.code, e.detail);
+      else this.fail('UNKNOWN', String(e));
+    }
+  }
+
+  protected async stop(): Promise<void> {
+    clearInterval(this.timer);
+    this.state.set('sending');
+    try {
+      const wav = await this.recorder.stop();
+      const form = new FormData();
+      form.append('contentitem_id', String(this.item().contentitem_id));
+      if (this.assignmentId() != null) form.append('assignment_id', String(this.assignmentId()));
+      form.append('audio', wav, 'gravacao.wav');
+      const r = await firstValueFrom(this.http.post<AttemptResult>(`${API_URL}/attempts`, form));
+      this.result.set(r);
+      this.attempted.set(true);
+      this.state.set('result');
+    } catch (e) {
+      if (e instanceof RecorderError) this.fail(e.code, e.detail);
+      else if (e instanceof HttpErrorResponse) {
+        if (e.status === 0) this.fail('NETWORK');
+        else this.fail(e.error?.code ?? 'UNKNOWN', typeof e.error?.detail === 'string' ? e.error.detail : `HTTP ${e.status}`);
+      } else this.fail('UNKNOWN', String(e));
+    }
+  }
+
+  protected reset(): void {
+    this.result.set(null);
+    this.state.set('idle');
+  }
+
+  protected finish(): void {
+    this.done.emit(this.result()?.score ?? 0);
+  }
+
+  private fail(code: string, detail = ''): void {
+    this.errorCode.set(code);
+    this.errorDetail.set(detail);
+    this.state.set('error');
+  }
+
+  ngOnDestroy(): void {
+    clearInterval(this.timer);
+    if (this.recorder.recording()) this.recorder.cancel();
+  }
+}

@@ -50,8 +50,13 @@ def build_path(db: Session, learner: Learner) -> dict:
                 previous_done = p is not None
             if next_lesson is None and status == "available":
                 next_lesson = lesson.lesson_id
+            # Pré-visualização: os sons em foco (unidades 1–2) ou as primeiras palavras
+            targets = list(dict.fromkeys(i.target_symbol for i in lesson.items if i.target_symbol))
+            preview = targets[:5] if targets and not lesson.is_test else [i.item_text for i in lesson.items[:3]]
             lessons.append({
                 "lesson_id": lesson.lesson_id,
+                "preview": preview,
+                "preview_is_ipa": bool(targets) and not lesson.is_test,
                 "title": lesson.title,
                 "is_test": lesson.is_test,
                 "status": status,

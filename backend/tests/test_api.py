@@ -89,6 +89,8 @@ def test_path_and_lesson_flow(client):
     assert first["status"] == "available" and second["status"] == "locked"
     assert units[0]["lessons"][-1]["is_test"] and units[0]["lessons"][-1]["status"] == "available"
     assert path["next_lesson_id"] == first["lesson_id"]
+    assert first["preview"] == ["a", "ɛ", "ɔ"] and first["preview_is_ipa"]
+    assert not units[2]["lessons"][0]["preview_is_ipa"] and units[2]["lessons"][0]["preview"][0] == "pai"
     assert client.get(f"/api/lessons/{second['lesson_id']}", headers=h).status_code == 403
 
     lesson = client.get(f"/api/lessons/{first['lesson_id']}", headers=h).json()

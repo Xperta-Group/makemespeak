@@ -107,6 +107,8 @@ export interface PathLesson {
   status: LessonStatus;
   best_score: number | null;
   item_count: number;
+  preview: string[];        // sons em foco (IPA) ou primeiras palavras
+  preview_is_ipa: boolean;
 }
 
 export interface PathUnit {

@@ -1,11 +1,14 @@
-import { AfterViewChecked, Component, ElementRef, inject, signal } from '@angular/core';
+import { AfterViewChecked, Component, ElementRef, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Api, Path, PathLesson } from '../core/api';
+import { Api, Path, PathLesson, PathUnit } from '../core/api';
 import { Icon } from '../shared/icon';
 
 /**
- * Percurso (estilo Duolingo): a sequência de lições comum a todos (ata 3),
- * organizada por unidades — alfabeto fonético → sons difíceis → palavras → frases.
+ * Percurso: a sequência de lições comum a todos (ata 3), por unidades —
+ * alfabeto fonético → sons difíceis → palavras → frases.
+ *
+ * Cada lição é um cartão que mostra os sons (ou palavras) que ensina, por isso
+ * o percurso parece uma tabela de sons que se vai preenchendo.
  */
 @Component({
   selector: 'mms-path',
@@ -14,42 +17,61 @@ import { Icon } from '../shared/icon';
     <div class="screen">
       <div style="height:16px"></div>
       <h1 class="screen-title">Percurso</h1>
-
       @if (path(); as p) {
-        @for (unit of p.units; track unit.unit_id) {
-          <section class="unit" [class.locked]="unit.status === 'locked'">
-            <div class="banner" [class.done]="unit.status === 'done'">
-              <div class="muted small">Unidade {{ unit.level }}</div>
-              <div class="unit-title">{{ unit.title }}</div>
-              <div class="small desc">{{ unit.description }}</div>
-            </div>
+        <p class="subtitle">{{ doneCount() }} de {{ totalCount() }} lições feitas</p>
 
-            <div class="nodes">
-              @for (l of unit.lessons; track l.lesson_id; let i = $index) {
-                <div class="node-wrap" [style.transform]="'translateX(' + offset(i) + 'px)'">
-                  <button class="node" [class]="l.status" [class.test]="l.is_test"
-                          [class.next]="l.lesson_id === p.next_lesson_id"
+        @for (unit of p.units; track unit.unit_id) {
+          <section class="unit" [class.locked]="unit.status === 'locked'" [class.done]="unit.status === 'done'">
+            <header>
+              <div class="num">
+                @if (unit.status === 'done') { <mms-icon name="check" [size]="18" [stroke]="3" /> }
+                @else if (unit.status === 'locked') { <mms-icon name="lock" [size]="16" /> }
+                @else { {{ unit.level }} }
+              </div>
+              <div class="grow">
+                <div class="unit-title">{{ unit.title }}</div>
+                <div class="muted small">{{ unit.description }}</div>
+              </div>
+              <div class="count muted">{{ unitDone(unit) }}/{{ lessons(unit).length }}</div>
+            </header>
+            <div class="progress-bar"><span [style.width.%]="unitPercent(unit)"></span></div>
+
+            @if (unit.status === 'locked') {
+              <p class="muted small locked-note">Passa no teste da unidade {{ unit.level - 1 }} para desbloquear.</p>
+            } @else {
+              <div class="grid">
+                @for (l of lessons(unit); track l.lesson_id) {
+                  <button class="tile" [class]="l.status" [class.next]="l.lesson_id === p.next_lesson_id"
                           [disabled]="l.status === 'locked'" (click)="open(l)"
                           [attr.aria-label]="l.title + ' — ' + label(l)">
-                    @if (l.status === 'locked') {
-                      <mms-icon name="lock" [size]="24" />
-                    } @else if (l.is_test) {
-                      <mms-icon name="trophy" [size]="28" />
-                    } @else if (l.status === 'done') {
-                      <mms-icon name="check" [size]="28" [stroke]="3" />
-                    } @else {
-                      <mms-icon name="star" [size]="26" />
-                    }
+                    <div class="preview" [class.ipa]="l.preview_is_ipa" [class.words]="!l.preview_is_ipa">
+                      @for (x of l.preview; track $index) { <span>{{ x }}</span> }
+                    </div>
+                    <div class="foot">
+                      <span class="t">{{ l.title }}</span>
+                      @switch (l.status) {
+                        @case ('done') { <span class="badge ok">{{ l.best_score }}%</span> }
+                        @case ('locked') { <mms-icon name="lock" [size]="14" /> }
+                        @default { @if (l.lesson_id === p.next_lesson_id) { <span class="badge go">Começar</span> } }
+                      }
+                    </div>
                   </button>
-                  <div class="node-label">
-                    {{ l.title }}
-                    @if (l.best_score !== null) { <span class="muted">· {{ l.best_score }}%</span> }
+                }
+              </div>
+
+              @if (test(unit); as t) {
+                <button class="test" [class.passed]="t.status === 'done'" (click)="open(t)">
+                  <mms-icon name="trophy" [size]="24" />
+                  <div class="grow">
+                    <div class="t">Teste geral da unidade {{ unit.level }}</div>
+                    <div class="small">
+                      @if (t.status === 'done') { Passaste com {{ t.best_score }}% }
+                      @else { 80% para passar · já sabes isto? Faz o teste e salta a unidade }
+                    </div>
                   </div>
-                </div>
+                  <mms-icon name="chevron-right" [size]="18" />
+                </button>
               }
-            </div>
-            @if (unit.status === 'current') {
-              <p class="muted small center skip">Já sabes isto? Faz o teste geral para saltar a unidade.</p>
             }
           </section>
         }
@@ -60,31 +82,50 @@ import { Icon } from '../shared/icon';
   `,
   styles: `
     .small { font-size: 0.75rem; }
-    .unit { margin-bottom: 28px; }
-    .unit.locked { opacity: 0.6; }
-    .banner { background: var(--primary); color: var(--on-primary); border-radius: 16px; padding: 14px 16px; }
-    .banner .muted { color: inherit; opacity: 0.7; }
-    .banner.done { background: var(--ok); color: #fff; }
-    .unit.locked .banner { background: var(--surface-2); color: var(--text); }
-    .unit-title { font-size: 1.15rem; font-weight: 700; }
-    .desc { opacity: 0.85; margin-top: 2px; }
-    .nodes { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 20px 0 4px; }
-    .node-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 140px; }
-    .node {
-      width: 68px; height: 68px; border-radius: 50%; border: none; cursor: pointer;
-      display: flex; align-items: center; justify-content: center;
-      background: var(--surface-2); color: var(--text-muted);
-      box-shadow: 0 5px 0 color-mix(in srgb, var(--surface-2) 60%, black);
+    .grow { flex: 1; min-width: 0; }
+    .unit { margin-bottom: 26px; }
+    header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+    .num {
+      width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0;
+      background: var(--primary); color: var(--on-primary);
+      display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.1rem;
     }
-    .node.available { background: var(--primary); color: var(--on-primary); box-shadow: 0 5px 0 color-mix(in srgb, var(--primary) 60%, black); }
-    .node.done { background: var(--ok); color: #fff; box-shadow: 0 5px 0 color-mix(in srgb, var(--ok) 60%, black); }
-    .node.test { border-radius: 20px; }
-    .node.next { animation: bounce 1.6s ease-in-out infinite; outline: 4px solid color-mix(in srgb, var(--primary) 35%, transparent); outline-offset: 4px; }
-    .node:active:not(:disabled) { transform: translateY(3px); box-shadow: none; }
-    .node:disabled { cursor: default; }
-    @keyframes bounce { 50% { transform: translateY(-4px); } }
-    .node-label { font-size: 0.75rem; text-align: center; font-weight: 600; }
-    .skip { margin-top: 6px; }
+    .unit.done .num { background: var(--ok); color: #fff; }
+    .unit.locked .num { background: var(--surface-2); color: var(--text-muted); }
+    .unit.locked { opacity: 0.6; }
+    .unit-title { font-weight: 700; font-size: 1.1rem; }
+    .count { font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+    .unit.done .progress-bar > span { background: var(--ok); }
+    .locked-note { margin: 10px 0 0; }
+
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+    .tile {
+      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+      min-height: 112px; padding: 12px; border-radius: 14px; text-align: left; cursor: pointer;
+      background: var(--surface); color: var(--text); border: 2px solid transparent; font: inherit;
+    }
+    .tile.done { border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+    .tile.next { background: var(--primary); color: var(--on-primary); }
+    .tile.locked { opacity: 0.45; cursor: default; }
+    .tile:active:not(:disabled) { transform: scale(0.97); }
+    .preview { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+    .preview.ipa span { font-size: 1.6rem; font-weight: 600; line-height: 1.1; }
+    .preview.words span { font-size: 0.85rem; font-weight: 600; opacity: 0.85; }
+    .preview.words span:not(:last-child)::after { content: ' ·'; opacity: 0.5; }
+    .foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .foot .t { font-size: 0.75rem; font-weight: 600; opacity: 0.85; }
+    .badge { font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+    .badge.ok { background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); }
+    .badge.go { background: var(--on-primary); color: var(--primary); }
+
+    .test {
+      display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 10px; padding: 14px;
+      border-radius: 14px; border: 2px dashed var(--border); background: transparent; color: var(--text);
+      font: inherit; text-align: left; cursor: pointer;
+    }
+    .test .t { font-weight: 700; font-size: 0.9rem; }
+    .test .small { color: var(--text-muted); }
+    .test.passed { border-style: solid; border-color: color-mix(in srgb, var(--ok) 45%, transparent); color: var(--ok); }
   `,
 })
 export class PathPage implements AfterViewChecked {
@@ -94,13 +135,29 @@ export class PathPage implements AfterViewChecked {
   protected readonly path = signal<Path | null>(null);
   private scrolled = false;
 
+  protected readonly totalCount = computed(() =>
+    this.path()?.units.reduce((n, u) => n + u.lessons.filter((l) => !l.is_test).length, 0) ?? 0);
+  protected readonly doneCount = computed(() =>
+    this.path()?.units.reduce((n, u) => n + u.lessons.filter((l) => !l.is_test && l.status === 'done').length, 0) ?? 0);
+
   constructor() {
     this.api.get<Path>('/path').then((p) => this.path.set(p)).catch(() => undefined);
   }
 
-  /** Caminho em ziguezague, como no Duolingo. */
-  protected offset(i: number): number {
-    return [0, 44, 66, 44, 0, -44, -66, -44][i % 8];
+  protected lessons(u: PathUnit): PathLesson[] {
+    return u.lessons.filter((l) => !l.is_test);
+  }
+
+  protected test(u: PathUnit): PathLesson | undefined {
+    return u.lessons.find((l) => l.is_test);
+  }
+
+  protected unitDone(u: PathUnit): number {
+    return this.lessons(u).filter((l) => l.status === 'done').length;
+  }
+
+  protected unitPercent(u: PathUnit): number {
+    return u.status === 'done' ? 100 : Math.round((100 * this.unitDone(u)) / Math.max(1, this.lessons(u).length));
   }
 
   protected label(l: PathLesson): string {
@@ -114,7 +171,7 @@ export class PathPage implements AfterViewChecked {
   ngAfterViewChecked(): void {
     // Ao abrir, mostra logo a próxima lição
     if (this.scrolled || !this.path()) return;
-    const next = this.host.nativeElement.querySelector('.node.next') as HTMLElement | null;
+    const next = this.host.nativeElement.querySelector('.tile.next') as HTMLElement | null;
     if (next) {
       next.scrollIntoView({ block: 'center' });
       this.scrolled = true;

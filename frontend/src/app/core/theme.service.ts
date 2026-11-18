@@ -15,7 +15,7 @@ export class ThemeService {
       document.documentElement.setAttribute('data-theme', t);
       // Cor da barra de estado do telemóvel acompanha o tema
       document.querySelector('meta[name="theme-color"]')
-        ?.setAttribute('content', t === 'dark' ? '#0f0f11' : '#ffffff');
+        ?.setAttribute('content', t === 'dark' ? '#14162b' : '#f3f4fb');
       try {
         localStorage.setItem(STORAGE_KEY, t);
       } catch {

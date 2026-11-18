@@ -152,6 +152,7 @@ export interface LessonComplete {
 
 export interface Stats {
   total_attempts: number;
+  streak: number;
   average: number | null;
   accuracy_7d: number | null;
   days: { date: string; accuracy: number | null }[];

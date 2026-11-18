@@ -13,7 +13,7 @@ import { BackButton } from '../shared/back-button';
     <form class="screen" (ngSubmit)="submit()">
       <mms-back fallback="/login" />
       <h1 class="screen-title">Criar conta</h1>
-      <p class="subtitle">Depois podes usar a app como aprendiz ou como tutor.</p>
+      <p class="subtitle">Depois podes usar a app para aprender ou como tutor.</p>
 
       <input class="field" name="name" placeholder="Nome de apresentação" autocomplete="nickname" required [(ngModel)]="name" />
       <input class="field" type="email" name="email" placeholder="Email" autocomplete="email" required [(ngModel)]="email" />

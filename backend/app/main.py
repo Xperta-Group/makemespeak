@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import models  # noqa: F401  (regista as tabelas)
 from .config import settings
 from .database import Base, SessionLocal, engine
-from .routers import admin, auth, learning, tutor
+from .routers import admin, auth, learning, tts, tutor
 from .seed import seed
 
 logging.basicConfig(level=logging.INFO)
@@ -35,7 +35,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for r in (auth.router, learning.router, tutor.router, admin.router):
+for r in (auth.router, learning.router, tutor.router, admin.router, tts.router):
     app.include_router(r)
 
 

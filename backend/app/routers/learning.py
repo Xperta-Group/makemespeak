@@ -189,6 +189,14 @@ def learner_stats(db: Session, learner: Learner) -> dict:
         days.append({"date": d.isoformat(), "accuracy": round(sum(vals) / len(vals)) if vals else None})
     recent7 = [s for v in by_day.values() for s in v]
 
+    # Dias seguidos a treinar (conta até hoje, ou até ontem se hoje ainda não treinou)
+    trained = {a.attempted_at.date() for a in attempts if a.attempted_at}
+    day = today if today in trained else today - timedelta(days=1)
+    streak = 0
+    while day in trained:
+        streak += 1
+        day -= timedelta(days=1)
+
     # Sons que mais falham (FR-12)
     per_sound: dict[str, list[bool]] = defaultdict(list)
     symbols = {s.ipa_symbol_id: s.symbol_char for s in db.scalars(select(IpaSymbol))}
@@ -215,6 +223,7 @@ def learner_stats(db: Session, learner: Learner) -> dict:
 
     return {
         "total_attempts": len(attempts),
+        "streak": streak,
         "average": round(sum(a.score for a in attempts) / len(attempts)) if attempts else None,
         "accuracy_7d": round(sum(recent7) / len(recent7)) if recent7 else None,
         "days": days,

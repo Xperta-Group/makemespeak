@@ -18,10 +18,11 @@ import { Icon } from '../shared/icon';
       <div style="height:16px"></div>
       <h1 class="screen-title">Percurso</h1>
       @if (path(); as p) {
-        <p class="subtitle">{{ doneCount() }} de {{ totalCount() }} lições feitas</p>
+        <p class="subtitle">Fizeste {{ doneCount() }} de {{ totalCount() }} lições</p>
 
         @for (unit of p.units; track unit.unit_id) {
-          <section class="unit" [class.locked]="unit.status === 'locked'" [class.done]="unit.status === 'done'">
+          <section class="unit" [class.locked]="unit.status === 'locked'" [class.done]="unit.status === 'done'"
+                   [style.--accent]="'var(--u' + unit.level + ')'">
             <header>
               <div class="num">
                 @if (unit.status === 'done') { <mms-icon name="check" [size]="18" [stroke]="3" /> }
@@ -66,7 +67,7 @@ import { Icon } from '../shared/icon';
                     <div class="t">Teste geral da unidade {{ unit.level }}</div>
                     <div class="small">
                       @if (t.status === 'done') { Passaste com {{ t.best_score }}% }
-                      @else { 80% para passar · já sabes isto? Faz o teste e salta a unidade }
+                      @else { Precisas de 80%. Se já sabes estes sons, faz o teste e salta a unidade. }
                     </div>
                   </div>
                   <mms-icon name="chevron-right" [size]="18" />
@@ -81,51 +82,54 @@ import { Icon } from '../shared/icon';
     </div>
   `,
   styles: `
-    .small { font-size: 0.75rem; }
+    .small { font-size: 0.78rem; }
     .grow { flex: 1; min-width: 0; }
-    .unit { margin-bottom: 26px; }
+    .unit { margin-bottom: 30px; }
     header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
     .num {
-      width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0;
-      background: var(--primary); color: var(--on-primary);
-      display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.1rem;
+      width: 42px; height: 42px; border-radius: 14px; flex-shrink: 0;
+      background: var(--accent); color: var(--on-unit);
+      display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.15rem;
     }
-    .unit.done .num { background: var(--ok); color: #fff; }
     .unit.locked .num { background: var(--surface-2); color: var(--text-muted); }
-    .unit.locked { opacity: 0.6; }
-    .unit-title { font-weight: 700; font-size: 1.1rem; }
-    .count { font-size: 0.8rem; font-variant-numeric: tabular-nums; }
-    .unit.done .progress-bar > span { background: var(--ok); }
+    .unit.locked { opacity: 0.55; }
+    .unit-title { font-weight: 700; font-size: 1.15rem; }
+    .count { font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums; }
     .locked-note { margin: 10px 0 0; }
 
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
     .tile {
       display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
-      min-height: 112px; padding: 12px; border-radius: 14px; text-align: left; cursor: pointer;
+      min-height: 120px; padding: 14px; border-radius: 18px; text-align: left; cursor: pointer;
       background: var(--surface); color: var(--text); border: 2px solid transparent; font: inherit;
     }
-    .tile.done { border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
-    .tile.next { background: var(--primary); color: var(--on-primary); }
+    .tile.done { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+    .tile.next {
+      background: var(--accent); color: var(--on-unit);
+      box-shadow: 0 5px 0 color-mix(in srgb, var(--accent) 55%, black);
+    }
     .tile.locked { opacity: 0.45; cursor: default; }
-    .tile:active:not(:disabled) { transform: scale(0.97); }
-    .preview { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
-    .preview.ipa span { font-size: 1.6rem; font-weight: 600; line-height: 1.1; }
-    .preview.words span { font-size: 0.85rem; font-weight: 600; opacity: 0.85; }
-    .preview.words span:not(:last-child)::after { content: ' ·'; opacity: 0.5; }
+    .tile:active:not(:disabled) { transform: translateY(3px); box-shadow: none; }
+    .preview { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; color: var(--accent); }
+    .tile.next .preview, .tile.locked .preview { color: inherit; }
+    .preview.ipa span { font-size: 1.85rem; font-weight: 700; line-height: 1.1; }
+    .preview.words span { font-size: 1rem; font-weight: 700; }
     .foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-    .foot .t { font-size: 0.75rem; font-weight: 600; opacity: 0.85; }
-    .badge { font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
-    .badge.ok { background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); }
-    .badge.go { background: var(--on-primary); color: var(--primary); }
+    .foot .t { font-size: 0.8rem; font-weight: 600; }
+    .badge { font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+    .badge.ok { background: var(--ok-bg); color: var(--ok); }
+    .badge.go { background: var(--on-unit); color: var(--accent); }
 
     .test {
-      display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 10px; padding: 14px;
-      border-radius: 14px; border: 2px dashed var(--border); background: transparent; color: var(--text);
-      font: inherit; text-align: left; cursor: pointer;
+      display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 10px; padding: 14px 16px;
+      border-radius: 18px; border: 2px dashed color-mix(in srgb, var(--accent) 60%, transparent);
+      background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer;
     }
-    .test .t { font-weight: 700; font-size: 0.9rem; }
+    .test > mms-icon:first-child { color: var(--accent); }
+    .test .t { font-weight: 700; font-size: 0.95rem; }
     .test .small { color: var(--text-muted); }
-    .test.passed { border-style: solid; border-color: color-mix(in srgb, var(--ok) 45%, transparent); color: var(--ok); }
+    .test.passed { border-style: solid; border-color: var(--ok); }
+    .test.passed > mms-icon:first-child { color: var(--ok); }
   `,
 })
 export class PathPage implements AfterViewChecked {

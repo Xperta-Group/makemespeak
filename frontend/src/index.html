@@ -9,7 +9,7 @@
 
   <!-- Instalar no ecrã inicial (Android e iPhone) e abrir sem a barra do navegador -->
   <link rel="manifest" href="manifest.webmanifest" />
-  <meta name="theme-color" content="#0f0f11" />
+  <meta name="theme-color" content="#14162b" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -18,10 +18,19 @@
   <meta name="format-detection" content="telephone=no" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Lexend:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="icon" type="image/x-icon" href="favicon.ico">
 </head>
 <body>
+  <script>
+    // Pré-visualização no VS Code: o navegador do VS Code identifica-se como "Code"/Electron.
+    // Também se pode forçar com ?telemovel no endereço (fica ativo até fechar o separador).
+    try {
+      var ua = navigator.userAgent;
+      if (/\bCode\/|Electron/.test(ua) || location.search.indexOf('telemovel') >= 0) sessionStorage.setItem('mms-phone-preview', '1');
+      if (sessionStorage.getItem('mms-phone-preview')) document.documentElement.classList.add('phone-preview');
+    } catch (e) {}
+  </script>
   <app-root></app-root>
 </body>
 </html>

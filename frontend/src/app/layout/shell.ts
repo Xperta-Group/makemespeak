@@ -38,9 +38,7 @@ const TUTOR_NAV: NavItem[] = [
     <nav aria-label="Navegação principal">
       <div class="inner">
         @for (item of nav(); track item.path) {
-          <a [routerLink]="item.path" routerLinkActive="active"
-             [routerLinkActiveOptions]="{ exact: true }" [attr.aria-label]="item.label"
-             [title]="item.label">
+          <a [routerLink]="item.path" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
             <span class="dot">
               @if (item.icon) {
                 <mms-icon [name]="item.icon" [size]="20" />
@@ -48,6 +46,7 @@ const TUTOR_NAV: NavItem[] = [
                 <span class="glyph ipa">{{ item.glyph }}</span>
               }
             </span>
+            <span class="label">{{ item.label }}</span>
           </a>
         }
       </div>
@@ -63,20 +62,25 @@ const TUTOR_NAV: NavItem[] = [
     main > ::ng-deep * > .screen { padding-bottom: 24px; }
     nav {
       flex-shrink: 0;
-      background: var(--bg); border-top: 1px solid var(--border);
+      background: var(--surface); border-top: 1px solid var(--border);
       padding-bottom: var(--safe-bottom);
     }
     .inner {
-      max-width: var(--content-max); margin: 0 auto; height: var(--nav-h);
+      max-width: var(--content-max); margin: 0 auto; height: calc(var(--nav-h) + 8px);
       display: flex; justify-content: space-around; align-items: center;
     }
-    a { color: var(--text-muted); text-decoration: none; }
+    /* Ícone + nome: mais fácil para crianças e para quem ainda não conhece a app */
+    a {
+      flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
+      color: var(--text-muted); text-decoration: none; font-size: 0.68rem; font-weight: 500;
+    }
     .dot {
-      width: 40px; height: 40px; border-radius: 50%;
+      width: 48px; height: 32px; border-radius: 16px;
       display: flex; align-items: center; justify-content: center;
     }
+    a.active { color: var(--text); font-weight: 600; }
     a.active .dot { background: var(--primary); color: var(--on-primary); }
-    .glyph { font-size: 1.35rem; font-weight: 600; line-height: 1; }
+    .glyph { font-size: 1.35rem; font-weight: 700; line-height: 1; }
   `,
 })
 export class Shell {

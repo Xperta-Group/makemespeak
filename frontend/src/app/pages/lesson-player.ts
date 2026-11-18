@@ -16,7 +16,7 @@ type Step = { kind: 'learn'; symbol: string } | { kind: 'practice'; item: Item }
   selector: 'mms-lesson-player',
   imports: [Exercise, LearnCard, Icon],
   template: `
-    <div class="screen">
+    <div class="screen" [style.--accent]="'var(--u' + (lesson()?.unit?.level ?? 1) + ')'">
       <div class="top">
         <button class="close" (click)="quit()" aria-label="Sair da lição"><mms-icon name="x" [size]="20" /></button>
         <div class="progress-bar grow"><span [style.width.%]="progress()"></span></div>
@@ -50,7 +50,7 @@ type Step = { kind: 'learn'; symbol: string } | { kind: 'practice'; item: Item }
         }
         <button class="btn secondary" (click)="quit()">Voltar ao percurso</button>
       } @else if (lesson(); as l) {
-        <div class="muted small">{{ l.is_test ? 'Teste geral · ' : '' }}Unidade {{ l.unit.level }} · {{ l.title }}</div>
+        <div class="muted small">{{ l.is_test ? 'Teste geral da unidade ' + l.unit.level : l.title }}</div>
         @if (current(); as step) {
           @if (step.kind === 'learn') {
             <mms-learn-card [symbol]="step.symbol" (next)="advance()" />
@@ -71,15 +71,17 @@ type Step = { kind: 'learn'; symbol: string } | { kind: 'practice'; item: Item }
     .top { display: flex; align-items: center; gap: 12px; margin: 4px 0 16px; }
     .close { background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 4px; display: flex; }
     .grow { flex: 1; height: 10px; border-radius: 5px; }
-    .grow > span { background: var(--ok); transition: width 0.3s; }
+    .grow > span { background: var(--accent); transition: width 0.3s; }
     .small { font-size: 0.8rem; margin-bottom: 10px; }
     .summary { display: flex; flex-direction: column; align-items: center; text-align: center; margin-top: 40px; }
     .big-badge {
-      width: 96px; height: 96px; border-radius: 28px; background: var(--ok); color: #fff;
+      width: 112px; height: 112px; border-radius: 32px; background: var(--accent); color: var(--on-unit);
+      animation: pop 0.4s ease-out;
       display: flex; align-items: center; justify-content: center; margin-bottom: 16px;
     }
     .big-badge.fail { background: var(--surface-2); color: var(--text); }
-    .score { font-size: 2.5rem; font-weight: 700; }
+    .score { font-size: 3rem; font-weight: 700; }
+    @keyframes pop { 0% { transform: scale(0.6); opacity: 0; } 70% { transform: scale(1.08); } 100% { transform: scale(1); opacity: 1; } }
   `,
 })
 export class LessonPlayerPage {

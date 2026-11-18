@@ -1,6 +1,6 @@
 import { Component, computed, input, output } from '@angular/core';
 import { soundInfo } from '../core/phonetics';
-import { canSpeak, speak } from '../core/speech';
+import { canSpeak, speakSound } from '../core/speech';
 import { Icon } from './icon';
 import { Mouth } from './mouth';
 
@@ -10,14 +10,14 @@ import { Mouth } from './mouth';
   imports: [Icon, Mouth],
   template: `
     @if (info(); as s) {
-      <div class="label">Novo som</div>
       <div class="card hero">
+        <div class="new">Som novo</div>
         <div class="ipa symbol">{{ s.symbol }}</div>
         <div class="name">{{ s.name }}</div>
         <div class="example">
           como em <strong>{{ before() }}<mark>{{ s.letters }}</mark>{{ after() }}</strong>
           @if (speakable) {
-            <button type="button" class="listen" (click)="listen()" aria-label="Ouvir a palavra de exemplo">
+            <button type="button" class="listen" (click)="listen()" aria-label="Ouvir o som e a palavra-exemplo">
               <mms-icon name="speaker" [size]="16" />
             </button>
           }
@@ -34,17 +34,22 @@ import { Mouth } from './mouth';
   `,
   styles: `
     :host { display: flex; flex-direction: column; flex: 1; }
-    .hero { text-align: center; padding: 20px 16px; }
-    .symbol { font-size: 4rem; font-weight: 600; line-height: 1.1; }
-    .name { color: var(--text-muted); margin-bottom: 8px; }
-    .example { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 1.1rem; }
-    mark { background: none; color: var(--ok); text-decoration: underline; text-underline-offset: 3px; }
+    .hero {
+      text-align: center; padding: 18px 16px 22px; border-radius: 22px;
+      background: var(--u1); color: var(--on-unit);
+    }
+    .new { font-size: 0.8rem; font-weight: 600; opacity: 0.75; }
+    .symbol { font-size: 6rem; font-weight: 700; line-height: 1.05; }
+    .name { font-weight: 600; opacity: 0.85; margin-bottom: 10px; }
+    .example { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 1.15rem; }
+    .example strong { font-family: 'Andika', sans-serif; font-size: 1.6rem; }
+    mark { background: none; color: inherit; text-decoration: underline; text-decoration-thickness: 4px; text-underline-offset: 5px; }
     .listen {
-      width: 34px; height: 34px; border-radius: 50%; border: none; background: var(--surface-2); color: var(--text);
+      width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--on-unit); color: var(--u1);
       display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
     }
     .section { font-weight: 700; margin-bottom: 4px; }
-    p { font-size: 0.9rem; margin: 0 0 12px; }
+    p { font-size: 0.95rem; margin: 0 0 12px; }
   `,
 })
 export class LearnCard {
@@ -65,6 +70,6 @@ export class LearnCard {
 
   protected listen(): void {
     const s = this.info();
-    if (s) speak(s.example, true);
+    if (s) speakSound(s);
   }
 }

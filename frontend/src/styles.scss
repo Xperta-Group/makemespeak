@@ -1,39 +1,63 @@
 /*
- * MakeMeSpeak — estilos globais, baseados no 1.º protótipo de UI.
- * Tema escuro por omissão (reunião 4). No escuro os botões principais são
- * claros; no claro são pretos, como no protótipo.
+ * MakeMeSpeak — estilos globais.
+ *
+ * Direção visual: o símbolo IPA é a imagem da app. Fundo azul-noite (escuro por
+ * omissão — reunião 4), amarelo para as ações principais e uma cor por unidade
+ * do percurso, para orientar e dar alegria (crianças são público-alvo).
+ * Certo/errado usam verde/vermelho fortes e SEMPRE um ícone — o retorno não pode
+ * depender só da cor nem do som (pessoas surdas e daltónicas).
+ *
+ * Letra: Lexend (desenhada para facilitar a leitura) na app; Andika (SIL, feita
+ * para quem aprende a ler, com todos os símbolos IPA) nos símbolos e palavras-exemplo.
  */
 :root,
 [data-theme='dark'] {
-  --bg: #0f0f11;
-  --surface: #1b1b1f;
-  --surface-2: #26262b;
-  --field: #1f1f24;
-  --text: #f4f4f6;
-  --text-muted: #9a9aa4;
-  --primary: #f4f4f6;
-  --on-primary: #111113;
-  --border: #303037;
-  --ok: #55c08a;
-  --error: #ff6b6b;
-  --error-bg: rgba(255, 107, 107, 0.14);
-  --placeholder: #2c2c32;
+  --bg: #14162b;
+  --surface: #1e2140;
+  --surface-2: #2a2e55;
+  --field: #232748;
+  --text: #f5f3ff;
+  --text-muted: #a6a8c8;
+  --border: #33385f;
+  --placeholder: #2a2e55;
+
+  --primary: #ffc542;      /* sol: ações principais */
+  --on-primary: #1b1d3a;
+  --ok: #4ade80;
+  --ok-bg: rgba(74, 222, 128, 0.16);
+  --error: #ff5c74;
+  --error-bg: rgba(255, 92, 116, 0.16);
+
+  /* uma cor por unidade do percurso */
+  --u1: #8b7cff;           /* alfabeto fonético — lilás */
+  --u2: #ff7a6b;           /* sons difíceis — coral */
+  --u3: #2ec4b6;           /* palavras — turquesa */
+  --u4: #ffc542;           /* frases — sol */
+  --on-unit: #14162b;
 }
 
 [data-theme='light'] {
-  --bg: #ffffff;
-  --surface: #f2f2f3;
-  --surface-2: #e9e9eb;
-  --field: #f2f2f3;
-  --text: #111113;
-  --text-muted: #6e6e76;
-  --primary: #111113;
-  --on-primary: #ffffff;
-  --border: #e2e2e5;
-  --ok: #1f9d5c;
-  --error: #d64545;
-  --error-bg: rgba(214, 69, 69, 0.1);
-  --placeholder: #e6e6e8;
+  --bg: #f3f4fb;
+  --surface: #ffffff;
+  --surface-2: #e6e8f5;
+  --field: #ffffff;
+  --text: #1b1d3a;
+  --text-muted: #5f6283;
+  --border: #d9dcec;
+  --placeholder: #e6e8f5;
+
+  --primary: #ffc542;
+  --on-primary: #1b1d3a;
+  --ok: #12a150;
+  --ok-bg: rgba(18, 161, 80, 0.12);
+  --error: #d92d4b;
+  --error-bg: rgba(217, 45, 75, 0.1);
+
+  --u1: #6a58f2;
+  --u2: #e85a4a;
+  --u3: #12988c;
+  --u4: #e0a100;
+  --on-unit: #ffffff;
 }
 
 * { box-sizing: border-box; }
@@ -71,7 +95,8 @@ html, body {
   overscroll-behavior: none;
   background: var(--bg);
   color: var(--text);
-  font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Lexend', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
@@ -125,44 +150,62 @@ app-root > :not(router-outlet) {
     background:
       radial-gradient(circle at 20% 20%, rgba(124, 156, 255, 0.12), transparent 40%),
       radial-gradient(circle at 80% 80%, rgba(85, 192, 138, 0.10), transparent 40%),
-      #08080a;
+      #0c0d1d;
   }
-  [data-theme='light'] body { background: #dcdce2; }
+  [data-theme='light'] body { background: #dfe1f0; }
   app-root {
     width: 390px;
     height: min(844px, calc(100vh - 48px));
     border-radius: 44px;
-    border: 10px solid #1c1c20;
-    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px #2c2c32;
+    border: 10px solid #23264a;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px #33385f;
   }
   .screen { padding-left: 20px; padding-right: 20px; }
 }
+
+/* Pré-visualização no VS Code (ou com ?telemovel no endereço): a app aparece como no
+   ecrã de um telemóvel — largura de telemóvel, altura toda, sem moldura.
+   A classe é posta pelo script em index.html. Não afeta mais nenhum dispositivo. */
+html.phone-preview { font-size: 16px; }
+html.phone-preview:root { --content-max: 480px; --nav-h: 64px; --safe-top: 0px; --safe-bottom: 0px; }
+html.phone-preview body { display: flex; justify-content: center; align-items: stretch; background: var(--bg); }
+html.phone-preview app-root {
+  width: min(430px, 100%);
+  height: var(--app-h);
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+}
+html.phone-preview .screen { padding-left: 20px; padding-right: 20px; }
 
 /* Telemóveis com pouca altura (ex.: iPhone SE) ou em horizontal */
 @media (max-height: 680px) {
   .screen-title { font-size: 1.5rem !important; }
 }
 
-/* Feedback de toque e alvos de toque com pelo menos 44px */
+/* Toque: sem atraso nem seleção de texto nos botões */
 button, a { -webkit-user-select: none; user-select: none; touch-action: manipulation; }
-.btn:active, .row-card:active, .segmented button:active { transform: scale(0.98); }
-.btn, .row-card { transition: transform 0.08s ease; }
+.row-card:active { transform: scale(0.98); }
+.row-card { transition: transform 0.08s ease; }
 
 /* Esconder a barra de scroll (como numa app), mantendo o scroll */
 app-root * { scrollbar-width: none; }
 app-root *::-webkit-scrollbar { display: none; }
 
-.screen-title { font-size: 1.75rem; font-weight: 700; margin: 8px 0 4px; letter-spacing: -0.02em; }
-.subtitle { color: var(--text-muted); font-size: 0.85rem; margin: 0 0 20px; }
-.section-title { font-size: 0.95rem; font-weight: 600; margin: 20px 0 10px; }
-.muted { color: var(--text-muted); font-size: 0.8rem; }
+.screen-title { font-size: 1.75rem; font-weight: 700; margin: 8px 0 4px; letter-spacing: -0.01em; line-height: 1.15; }
+.subtitle { color: var(--text-muted); font-size: 0.9rem; margin: 0 0 20px; }
+.section-title { font-size: 1rem; font-weight: 600; margin: 24px 0 10px; }
+.muted { color: var(--text-muted); font-size: 0.82rem; }
 .spacer { flex: 1; }
 .center { text-align: center; }
 
+/* Raios: 22 para blocos grandes, 14 para cartões e botões, pílula para etiquetas */
 .card {
   background: var(--surface);
-  border-radius: 12px;
-  padding: 14px 16px;
+  border-radius: 18px;
+  padding: 16px;
   margin-bottom: 10px;
 }
 
@@ -171,9 +214,9 @@ app-root *::-webkit-scrollbar { display: none; }
   align-items: center;
   gap: 12px;
   background: var(--surface);
-  border-radius: 12px;
+  border-radius: 14px;
   padding: 14px 16px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   color: inherit;
   text-decoration: none;
   border: none;
@@ -183,7 +226,7 @@ app-root *::-webkit-scrollbar { display: none; }
   cursor: pointer;
 }
 .row-card .grow { flex: 1; min-width: 0; }
-.row-card .title { font-weight: 600; font-size: 0.9rem; }
+.row-card .title { font-weight: 600; font-size: 0.95rem; }
 
 .btn {
   display: flex;
@@ -191,56 +234,62 @@ app-root *::-webkit-scrollbar { display: none; }
   justify-content: center;
   gap: 8px;
   width: 100%;
-  min-height: 48px;
-  padding: 12px 16px;
-  border-radius: 10px;
+  min-height: 52px;
+  padding: 12px 18px;
+  border-radius: 14px;
   border: none;
   font: inherit;
-  font-size: 0.95rem;
+  font-size: 1rem;
   font-weight: 600;
   cursor: pointer;
   background: var(--primary);
   color: var(--on-primary);
   text-decoration: none;
   margin-bottom: 10px;
+  /* sombra "de tecla": o botão parece carregável, bom para crianças */
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--primary) 55%, black);
 }
-.btn.secondary { background: var(--surface); color: var(--text); }
+.btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 color-mix(in srgb, var(--primary) 55%, black); }
+.btn.secondary { background: var(--surface-2); color: var(--text); box-shadow: none; }
 .btn:disabled { opacity: 0.5; cursor: default; }
 
 .field {
   width: 100%;
-  min-height: 48px;
+  min-height: 52px;
   padding: 12px 14px;
-  border-radius: 10px;
-  border: 1px solid transparent;
+  border-radius: 14px;
+  border: 2px solid var(--border);
   background: var(--field);
   color: var(--text);
   font: inherit;
-  font-size: max(16px, 0.9rem); /* menos de 16px faz o iPhone dar zoom ao escrever */
+  font-size: max(16px, 0.95rem); /* menos de 16px faz o iPhone dar zoom ao escrever */
   margin-bottom: 12px;
 }
-.field:focus { outline: none; border-color: var(--text-muted); }
+.field:focus { outline: none; border-color: var(--u1); }
 .field::placeholder { color: var(--text-muted); }
-.label { display: block; font-size: 0.75rem; color: var(--text-muted); margin: 0 0 6px; }
-
+.label { display: block; font-size: 0.8rem; font-weight: 500; color: var(--text-muted); margin: 0 0 6px; }
 .form-error { color: var(--error); font-size: 0.85rem; margin: 0 0 12px; }
 
-.link { color: var(--text); font-weight: 600; text-decoration: underline; cursor: pointer; }
+.link { color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-color: var(--primary); text-underline-offset: 3px; cursor: pointer; }
 
-.placeholder-img {
-  background: var(--placeholder);
-  border-radius: 8px;
-  flex-shrink: 0;
-}
+.placeholder-img { background: var(--placeholder); border-radius: 10px; flex-shrink: 0; }
 
-.progress-bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
-.progress-bar > span { display: block; height: 100%; background: var(--primary); border-radius: 3px; }
+.progress-bar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.progress-bar > span { display: block; height: 100%; background: var(--accent, var(--primary)); border-radius: 4px; }
 
-.segmented { display: flex; gap: 8px; margin-bottom: 16px; }
+.segmented { display: flex; gap: 6px; margin-bottom: 16px; padding: 4px; background: var(--surface); border-radius: 16px; }
 .segmented button {
-  flex: 1; min-height: 44px; border-radius: 10px; border: none; font: inherit; font-weight: 600;
-  background: var(--surface); color: var(--text); cursor: pointer;
+  flex: 1; min-height: 44px; border-radius: 12px; border: none; font: inherit; font-weight: 600;
+  background: transparent; color: var(--text-muted); cursor: pointer;
 }
 .segmented button.active { background: var(--primary); color: var(--on-primary); }
 
-.ipa { font-family: 'Charis SIL', 'Doulos SIL', 'Noto Sans', 'Segoe UI', sans-serif; }
+/* Símbolos IPA e palavras-exemplo */
+.ipa { font-family: 'Andika', 'Charis SIL', 'Doulos SIL', 'Noto Sans', 'Segoe UI', sans-serif; }
+
+/* Foco visível para teclado */
+:focus-visible { outline: 3px solid var(--u1); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

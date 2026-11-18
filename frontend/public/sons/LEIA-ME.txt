@@ -1,0 +1,53 @@
+GRAVACOES DOS SONS ISOLADOS (alfabeto fonetico)
+================================================
+
+Uma voz sintetica so le texto: consegue dizer "chave", mas nao consegue dizer so o "chhh".
+Por isso, para cada som, a app toca primeiro uma gravacao curta do som isolado (esta pasta)
+e depois a palavra-exemplo dita pela voz portuguesa.
+
+Se a gravacao de um som nao existir, a app toca so a palavra-exemplo.
+
+Como gravar:
+- Uma pessoa com pronuncia de Portugal (de preferencia sempre a mesma) diz so o som,
+  durante cerca de 1 segundo. Consoantes oclusivas (p, b, t, d, k, g): dizer com um
+  "e" mudo muito curto a seguir, como "pe", porque sozinhas nao se ouvem.
+- Formato MP3, mono, sem silencios grandes no inicio e no fim.
+- Guardar aqui com o nome exato da lista abaixo (ex.: ch.mp3).
+
+Ficheiro            Som   Nome              Exemplo
+------------------  ----  ----------------  ----------
+a-aberto.mp3        /a/   a aberto          pá
+a-fechado.mp3       /ɐ/   a fechado         cama
+e-aberto.mp3        /ɛ/   é aberto          pé
+e-fechado.mp3       /e/   ê fechado         dedo
+e-mudo.mp3          /ɨ/   e mudo            pente
+i.mp3               /i/   i                 vi
+o-aberto.mp3        /ɔ/   ó aberto          avó
+o-fechado.mp3       /o/   ô fechado         ovo
+u.mp3               /u/   u                 uva
+a-nasal.mp3         /ɐ̃/  ã nasal           lã
+e-nasal.mp3         /ẽ/   en nasal          tempo
+i-nasal.mp3         /ĩ/   in nasal          sim
+o-nasal.mp3         /õ/   on nasal          bom
+u-nasal.mp3         /ũ/   un nasal          um
+semivogal-i.mp3     /j/   i semivogal       pai
+semivogal-u.mp3     /w/   u semivogal       mau
+p.mp3               /p/   p                 pato
+b.mp3               /b/   b                 bola
+t.mp3               /t/   t                 teto
+d.mp3               /d/   d                 dado
+k.mp3               /k/   c / qu            casa
+g.mp3               /ɡ/   g                 gato
+f.mp3               /f/   f                 faca
+v.mp3               /v/   v                 vaca
+s.mp3               /s/   s                 sapo
+z.mp3               /z/   z                 zebra
+ch.mp3              /ʃ/   ch                chave
+j.mp3               /ʒ/   j                 janela
+m.mp3               /m/   m                 mão
+n.mp3               /n/   n                 nariz
+nh.mp3              /ɲ/   nh                vinho
+l.mp3               /l/   l                 lua
+lh.mp3              /ʎ/   lh                filho
+r-fraco.mp3         /ɾ/   r fraco           caro
+r-forte.mp3         /ʁ/   r forte           rato

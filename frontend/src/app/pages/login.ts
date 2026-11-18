@@ -11,9 +11,12 @@ import { Icon } from '../shared/icon';
   imports: [RouterLink, Icon, FormsModule],
   template: `
     <form class="screen" (ngSubmit)="submit()">
-      <div style="height:32px"></div>
-      <h1 class="screen-title">Iniciar sessão</h1>
-      <p class="subtitle">Novo por aqui? <a class="link" routerLink="/registo">Cria uma conta</a></p>
+      <div class="brand">
+        <div class="logo ipa" aria-hidden="true">ə</div>
+        <div class="name">MakeMeSpeak</div>
+        <div class="tag">Aprende a dizer cada som do português.</div>
+      </div>
+      <h1 class="screen-title" style="font-size:1.35rem">Entrar</h1>
 
       <input class="field" type="email" name="email" placeholder="Email" autocomplete="email" required [(ngModel)]="email" />
       <div class="pw">
@@ -27,9 +30,19 @@ import { Icon } from '../shared/icon';
 
       @if (error()) { <p class="form-error">{{ error() }}</p> }
       <button class="btn" type="submit" [disabled]="busy()">{{ busy() ? 'A entrar…' : 'Entrar' }}</button>
+      <p class="muted center">Ainda não tens conta? <a class="link" routerLink="/registo">Criar conta</a></p>
     </form>
   `,
   styles: `
+    .brand { display: flex; flex-direction: column; align-items: center; text-align: center; margin: 28px 0 24px; }
+    .logo {
+      width: 96px; height: 96px; border-radius: 28px; background: var(--u1); color: var(--on-unit);
+      display: flex; align-items: center; justify-content: center; font-size: 4rem; font-weight: 700; line-height: 1;
+      box-shadow: 0 6px 0 color-mix(in srgb, var(--u1) 55%, black);
+    }
+    .name { font-size: 1.6rem; font-weight: 700; margin-top: 14px; }
+    .tag { color: var(--text-muted); font-size: 0.95rem; }
+
     .pw { position: relative; }
     .pw button {
       position: absolute; right: 12px; top: 14px; background: none; border: none;

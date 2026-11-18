@@ -5,5 +5,7 @@ pydantic-settings>=2.4
 python-multipart>=0.0.9
 pyjwt>=2.8
 numpy>=1.26
-# PostgreSQL (opcional; por omissão usa-se SQLite)
+# Audio de referencia (voz portuguesa), ver app/routers/tts.py
+edge-tts>=7.0
+# PostgreSQL (opcional; por omissao usa-se SQLite)
 psycopg[binary]>=3.2

@@ -39,7 +39,7 @@ import { soundInfo } from '../core/phonetics';
             <h2 class="section-title">Sons que mais falhas</h2>
             @for (w of s.weak_sounds; track w.sound) {
               <div class="card weak">
-                <span class="ipa sym">/{{ w.sound }}/</span>
+                <span class="ipa sym">{{ w.sound }}</span>
                 <div class="grow">
                   <div class="muted small">{{ name(w.sound) }}</div>
                   <div class="progress-bar"><span [style.width.%]="w.accuracy"></span></div>
@@ -67,14 +67,16 @@ import { soundInfo } from '../core/phonetics';
     .chart { display: flex; align-items: stretch; gap: 8px; height: 120px; margin-top: 14px; }
     .col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
     .bar { width: 100%; background: var(--surface-2); border-radius: 4px; }
-    .bar.last { background: var(--primary); }
+    .bar { background: color-mix(in srgb, var(--u3) 45%, var(--surface-2)); }
+    .bar.last { background: var(--u3); }
     .bar.empty { opacity: 0.4; }
     .day { font-size: 0.65rem; color: var(--text-muted); }
     .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
     .totals .card { text-align: center; padding: 12px 6px; margin: 0; }
-    .num { font-size: 1.3rem; font-weight: 700; }
+    .num { font-size: 1.5rem; font-weight: 700; }
     .weak { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
-    .sym { width: 40px; font-weight: 700; }
+    .sym { width: 44px; font-weight: 700; font-size: 1.2rem; color: var(--u2); }
+    .weak .progress-bar > span { background: var(--u2); }
     .grow { flex: 1; }
     .small { font-size: 0.7rem; margin-bottom: 4px; }
     .pct { width: 36px; text-align: right; }

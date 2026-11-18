@@ -208,6 +208,7 @@ def test_progress(client):
     assert p["total_attempts"] == 3 and p["average"] == round((50 + 50 + 100) / 3)
     assert p["weak_sounds"][0]["sound"] == "a" and p["weak_sounds"][0]["accuracy"] == 0
     assert p["days"][-1]["accuracy"] == p["average"] and len(p["days"]) == 7
+    assert p["streak"] == 1
 
 
 def test_admin(client):

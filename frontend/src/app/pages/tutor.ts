@@ -94,6 +94,7 @@ export class TutorDashboardPage {
 @Component({
   selector: 'mms-student-detail',
   imports: [Icon, BackButton, FormsModule],
+  host: { '(document:keydown.escape)': 'askUnlock.set(false)' },
   template: `
     <div class="screen">
       <mms-back fallback="/tutor" />
@@ -117,7 +118,7 @@ export class TutorDashboardPage {
         }
         <button class="btn secondary" (click)="showAttempts.set(!showAttempts())">{{ showAttempts() ? 'Esconder tentativas' : 'Ver tentativas' }}</button>
         <button class="btn" (click)="picking.set(true)">Atribuir exercícios</button>
-        <button class="btn secondary" [disabled]="st.level >= 4" (click)="unlock()">Desbloquear unidade seguinte</button>
+        <button class="btn secondary" [disabled]="st.level >= 4" (click)="askUnlock.set(true)">Desbloquear unidade seguinte</button>
         @if (message()) { <p class="muted center">{{ message() }}</p> }
 
         <h2 class="section-title">Exercícios atribuídos</h2>
@@ -131,6 +132,22 @@ export class TutorDashboardPage {
 
         <div class="spacer"></div>
         <button class="btn secondary danger" (click)="remove()">{{ confirmRemove() ? 'Toca outra vez para confirmar' : 'Remover aluno' }}</button>
+      }
+
+      @if (askUnlock() && s(); as st) {
+        <div class="dialog-backdrop" (click)="askUnlock.set(false)"></div>
+        <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="unlock-title" aria-describedby="unlock-text">
+          <div class="dialog-icon"><mms-icon name="lock" [size]="26" /></div>
+          <h2 id="unlock-title" class="dialog-title">Desbloquear a Unidade {{ st.level + 1 }}?</h2>
+          <p id="unlock-text" class="muted">
+            {{ st.name }} vai passar para a Unidade {{ st.level + 1 }} ({{ unitName(st.level + 1) }}) sem fazer o teste
+            da Unidade {{ st.level }}.
+          </p>
+          <div class="dialog-actions">
+            <button class="btn secondary" type="button" (click)="askUnlock.set(false)">Cancelar</button>
+            <button class="btn" type="button" (click)="confirmUnlock()">Desbloquear</button>
+          </div>
+        </div>
       }
 
       @if (picking()) {
@@ -157,6 +174,24 @@ export class TutorDashboardPage {
     .icon-btn { background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 4px; }
     .danger { color: var(--error); }
     .sheet-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 20; }
+    /* Janela de confirmação (ao centro do ecrã) */
+    .dialog-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 30; }
+    .dialog {
+      position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      width: min(calc(100% - 40px), 400px); padding: 24px 20px 20px; border-radius: 22px;
+      background: var(--surface); text-align: center; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+      animation: pop 0.15s ease-out;
+    }
+    @keyframes pop { from { opacity: 0; transform: translate(-50%, -48%) scale(0.96); } }
+    .dialog-icon {
+      width: 56px; height: 56px; margin: 0 auto 12px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      background: color-mix(in srgb, var(--primary) 18%, transparent); color: var(--primary);
+    }
+    .dialog-title { font-size: 1.15rem; font-weight: 700; margin: 0 0 8px; }
+    .dialog p { margin: 0 0 20px; font-size: 0.92rem; }
+    .dialog-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .dialog-actions .btn { margin: 0; }
     .sheet {
       position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; max-height: 80%;
       background: var(--bg); border-radius: 20px 20px 0 0; padding: 16px 20px calc(16px + var(--safe-bottom));
@@ -219,6 +254,17 @@ export class StudentDetailPage {
   protected async unassign(a: Assignment): Promise<void> {
     await this.api.delete(`/tutor/assignments/${a.assignment_id}`);
     this.load();
+  }
+
+  protected readonly askUnlock = signal(false);
+
+  protected unitName(level: number): string {
+    return UNITS[level] ?? '';
+  }
+
+  protected confirmUnlock(): void {
+    this.askUnlock.set(false);
+    this.unlock();
   }
 
   protected async unlock(): Promise<void> {

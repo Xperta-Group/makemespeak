@@ -186,7 +186,8 @@ def learner_stats(db: Session, learner: Learner) -> dict:
     for back in range(6, -1, -1):
         d = today - timedelta(days=back)
         vals = by_day.get(d)
-        days.append({"date": d.isoformat(), "accuracy": round(sum(vals) / len(vals)) if vals else None})
+        days.append({"date": d.isoformat(), "accuracy": round(sum(vals) / len(vals)) if vals else None,
+                     "attempts": len(vals) if vals else 0})
     recent7 = [s for v in by_day.values() for s in v]
 
     # Dias seguidos a treinar (conta até hoje, ou até ontem se hoje ainda não treinou)
@@ -224,6 +225,7 @@ def learner_stats(db: Session, learner: Learner) -> dict:
     return {
         "total_attempts": len(attempts),
         "streak": streak,
+        "today_attempts": len(by_day.get(today, [])),  # para o objetivo do dia na página inicial
         "average": round(sum(a.score for a in attempts) / len(attempts)) if attempts else None,
         "accuracy_7d": round(sum(recent7) / len(recent7)) if recent7 else None,
         "days": days,

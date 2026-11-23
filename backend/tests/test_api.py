@@ -245,3 +245,40 @@ def test_admin(client):
     }).json()
     assert upd["text"] == "Escola" and upd["difficulty"] == 3
     assert client.delete(f"/api/admin/content/{new['contentitem_id']}", headers=a).json()["ok"]
+
+
+def test_streak(client):
+    """A chama da página inicial: dias seguidos com pelo menos um exercício."""
+    from datetime import datetime, timedelta, timezone
+
+    from app.database import SessionLocal
+    from app.models import Attempt, User
+
+    h = register(client, "chama@x.pt")
+    assert client.get("/api/progress", headers=h).json()["streak"] == 0
+
+    path = client.get("/api/path", headers=h).json()
+    lesson = client.get(f"/api/lessons/{path['units'][0]['lessons'][0]['lesson_id']}", headers=h).json()
+    item_id = lesson["items"][0]["contentitem_id"]
+    assert attempt(client, h, item_id, "a").status_code == 200
+    prog = client.get("/api/progress", headers=h).json()
+    assert prog["streak"] == 1  # treinou hoje
+    assert prog["today_attempts"] == 1 and prog["days"][-1]["attempts"] == 1
+
+    def set_days(days_ago: list[int]) -> int:
+        """Põe as tentativas do aluno nos dias indicados (0 = hoje) e devolve a chama."""
+        with SessionLocal() as db:
+            uid = db.query(User).filter_by(email="chama@x.pt").one().user_id
+            db.query(Attempt).filter_by(learner_id=uid).delete()
+            now = datetime.now(timezone.utc)
+            for d in days_ago:
+                db.add(Attempt(learner_id=uid, contentitem_id=item_id, score=80, recognised_ipa="a",
+                               attempted_at=now - timedelta(days=d)))
+            db.commit()
+        return client.get("/api/progress", headers=h).json()["streak"]
+
+    assert set_days([0, 1, 2]) == 3        # hoje, ontem e anteontem
+    assert set_days([1, 2]) == 2           # hoje ainda não treinou: a chama não se apaga logo
+    assert set_days([0, 2, 3]) == 1        # falhou ontem: recomeça
+    assert set_days([2, 3]) == 0           # passou um dia inteiro sem treinar
+    assert set_days([0, 0, 1]) == 2        # vários exercícios no mesmo dia contam como 1 dia

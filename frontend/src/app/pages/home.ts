@@ -4,6 +4,11 @@ import { Api, Assignment, Path, Stats } from '../core/api';
 import { AuthService } from '../core/auth.service';
 import { Icon } from '../shared/icon';
 
+/** Exercícios por dia para cumprir o objetivo de hoje. */
+const DAILY_GOAL = 5;
+const WEEKDAY = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+const WEEKDAY_FULL = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+
 /**
  * 03 · Início (aprendiz). O destaque é o próximo som a aprender, em grande,
  * na cor da unidade — o símbolo IPA é a imagem da app.
@@ -26,6 +31,39 @@ import { Icon } from '../shared/icon';
         }
       </div>
 
+      @if (stats(); as s) {
+        <!-- A minha semana: objetivo de hoje + últimos 7 dias -->
+        <section class="card today" aria-label="A minha semana">
+          <div class="goal">
+            <svg viewBox="0 0 64 64" class="ring" aria-hidden="true">
+              <circle cx="32" cy="32" r="27" class="ring-bg" />
+              <circle cx="32" cy="32" r="27" class="ring-fg" [class.done]="goalDone()"
+                      [attr.stroke-dasharray]="ringLength" [attr.stroke-dashoffset]="ringLength * (1 - goalRatio())" />
+            </svg>
+            <div class="ring-label">
+              @if (goalDone()) { <mms-icon name="check" [size]="26" [stroke]="3" /> }
+              @else { <strong>{{ todayCount() }}</strong><span>/{{ goal }}</span> }
+            </div>
+            <div class="goal-text">
+              <div class="goal-title">A minha semana</div>
+              <div class="muted" [class.done-text]="goalDone()">
+                @if (goalDone()) { Boa! Objetivo de hoje cumprido }
+                @else { Hoje: {{ todayCount() }} de {{ goal }} exercícios }
+              </div>
+            </div>
+          </div>
+          <div class="week" role="list" aria-label="Esta semana, de segunda a domingo">
+            @for (d of week(); track d.date) {
+              <div class="day" role="listitem" [class.on]="d.trained" [class.is-today]="d.today" [class.future]="d.future"
+                   [attr.aria-label]="d.full + (d.future ? '' : d.trained ? ': treinaste' : ': não treinaste')">
+                <span class="dot">@if (d.trained) { <mms-icon name="check" [size]="14" [stroke]="3" /> }</span>
+                <span class="letter">{{ d.letter }}</span>
+              </div>
+            }
+          </div>
+        </section>
+      }
+
       @if (path(); as p) {
         @if (next(); as n) {
           <a class="hero" [routerLink]="['/licao', n.lesson.lesson_id]" [style.--accent]="'var(--u' + n.unit.level + ')'">
@@ -45,6 +83,7 @@ import { Icon } from '../shared/icon';
       } @else {
         <div class="card muted">A carregar…</div>
       }
+
 
       @if (assignments().length) {
         <h2 class="section-title">Do teu tutor</h2>
@@ -81,6 +120,34 @@ import { Icon } from '../shared/icon';
     .hero-bar { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--on-unit) 20%, transparent); overflow: hidden; }
     .hero-bar span { display: block; height: 100%; background: var(--on-unit); border-radius: 4px; }
     .task-word { font-size: 1.25rem; font-weight: 700; min-width: 72px; }
+
+    /* Objetivo de hoje e semana */
+    .today { display: flex; flex-direction: column; gap: 16px; padding: 16px 18px; margin: 0 0 16px; }
+    .done-text { color: var(--u3); font-weight: 600; }
+    .goal { display: flex; align-items: center; gap: 14px; position: relative; }
+    .ring { width: 64px; height: 64px; transform: rotate(-90deg); flex-shrink: 0; }
+    .ring-bg { fill: none; stroke: var(--surface-2); stroke-width: 7; }
+    .ring-fg { fill: none; stroke: var(--primary); stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset 0.6s ease; }
+    .ring-fg.done { stroke: var(--u3); }
+    .ring-label {
+      position: absolute; left: 0; top: 0; width: 64px; height: 64px;
+      display: flex; align-items: center; justify-content: center; font-size: 1.05rem;
+    }
+    .ring-label span { color: var(--text-muted); font-size: 0.8rem; }
+    .goal-title { font-weight: 700; font-size: 1.02rem; }
+    .week { display: flex; justify-content: space-between; gap: 4px; }
+    .day { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; }
+    .dot {
+      width: 30px; height: 30px; border-radius: 50%; background: var(--surface-2);
+      display: flex; align-items: center; justify-content: center; color: var(--on-primary);
+    }
+    .day.on .dot { background: var(--u2); color: #fff; }
+    .day.is-today .dot { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text-muted); }
+    .day.is-today.on .dot { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--u2); }
+    .day.future { opacity: 0.35; }
+    .letter { font-size: 0.75rem; color: var(--text-muted); font-weight: 600; }
+    .day.is-today .letter { color: var(--text); }
+
   `,
 })
 export class HomePage {
@@ -90,6 +157,35 @@ export class HomePage {
   protected readonly path = signal<Path | null>(null);
   protected readonly stats = signal<Stats | null>(null);
   protected readonly assignments = signal<Assignment[]>([]);
+
+  protected readonly goal = DAILY_GOAL;
+  protected readonly ringLength = 2 * Math.PI * 27;
+  protected readonly todayCount = computed(() => this.stats()?.today_attempts ?? 0);
+  protected readonly goalRatio = computed(() => Math.min(1, this.todayCount() / DAILY_GOAL));
+  protected readonly goalDone = computed(() => this.todayCount() >= DAILY_GOAL);
+
+  /** Semana atual, de segunda a domingo. Os dias que ainda não chegaram ficam apagados. */
+  protected readonly week = computed(() => {
+    const days = this.stats()?.days ?? [];
+    if (!days.length) return [];
+    const count = new Map(days.map((d) => [d.date, d.attempts]));
+    const [y, m, d] = days[days.length - 1].date.split('-').map(Number); // hoje (dia do servidor)
+    const today = new Date(Date.UTC(y, m - 1, d));
+    const monday = new Date(today);
+    monday.setUTCDate(today.getUTCDate() - ((today.getUTCDay() + 6) % 7));
+    return Array.from({ length: 7 }, (_, i) => {
+      const day = new Date(monday);
+      day.setUTCDate(monday.getUTCDate() + i);
+      const iso = day.toISOString().slice(0, 10);
+      const wd = day.getUTCDay();
+      return {
+        date: iso, letter: WEEKDAY[wd], full: WEEKDAY_FULL[wd],
+        trained: (count.get(iso) ?? 0) > 0, today: day.getTime() === today.getTime(), future: day > today,
+      };
+    });
+  });
+
+
 
   protected readonly next = computed(() => {
     const p = this.path();

@@ -1,4 +1,5 @@
 import { Component, DestroyRef, ElementRef, inject, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { SOUNDS, SoundInfo } from '../core/phonetics';
 import { speakSound } from '../core/speech';
 import { Icon } from '../shared/icon';
@@ -93,6 +94,11 @@ export class IpaPage {
     const update = () => this.cols.set(this.mq.matches && !this.phone ? 9 : 6);
     this.mq.addEventListener('change', update);
     inject(DestroyRef).onDestroy(() => this.mq.removeEventListener('change', update));
+
+    // Vindo do "Som do dia" (Início): abre logo esse som
+    const slug = inject(ActivatedRoute).snapshot.queryParamMap.get('som');
+    const sound = SOUNDS.find((x) => x.slug === slug);
+    if (sound) this.toggle(sound);
   }
   protected readonly groups = [
     { title: 'Vogais orais', sounds: SOUNDS.slice(0, 9) },

@@ -153,9 +153,10 @@ export interface LessonComplete {
 export interface Stats {
   total_attempts: number;
   streak: number;
+  today_attempts: number;
   average: number | null;
   accuracy_7d: number | null;
-  days: { date: string; accuracy: number | null }[];
+  days: { date: string; accuracy: number | null; attempts: number }[];
   weak_sounds: { sound: string; accuracy: number; count: number }[];
   items: { contentitem_id: number; text: string; attempts: number; last_score: number; best_score: number }[];
   recent: { text: string; score: number; date: string | null }[];

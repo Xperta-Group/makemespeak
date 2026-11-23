@@ -71,11 +71,12 @@
  *
  *   telemóvel (< 600px)  → ecrã inteiro, respeita notch/barra do iPhone
  *   tablet (600–1023px)  → ecrã inteiro, conteúdo centrado e maior
- *   computador (≥ 1024)  → a app aparece numa moldura de telemóvel
+ *   computador (≥ 1024)  → ecrã inteiro com barra lateral de navegação
  * ------------------------------------------------------------------ */
 :root {
   --app-h: 100vh;
   --content-max: 480px;
+  --content-wide: var(--content-max);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --nav-h: 64px;
@@ -135,39 +136,28 @@ app-root > :not(router-outlet) {
 /* Tablet */
 @media (min-width: 600px) {
   html { font-size: 17px; }
-  :root { --content-max: 600px; --nav-h: 72px; }
+  :root { --content-max: 680px; --nav-h: 72px; }
   .screen { padding-left: 32px; padding-right: 32px; }
 }
 
-/* Computador: moldura de telemóvel (390 × 844, como um iPhone 14) */
-@media (min-width: 1024px) and (min-height: 640px) {
+/* Computador: a app ocupa o ecrã todo, com a navegação numa barra lateral (ver shell.ts).
+   As páginas de foco (lições, entrar, criar conta) ficam numa coluna mais estreita;
+   as páginas com barra lateral usam mais largura. */
+@media (min-width: 1024px) {
   html { font-size: 16px; }
-  :root { --content-max: 480px; --nav-h: 64px; --safe-top: 0px; --safe-bottom: 0px; }
-  body {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background:
-      radial-gradient(circle at 20% 20%, rgba(124, 156, 255, 0.12), transparent 40%),
-      radial-gradient(circle at 80% 80%, rgba(85, 192, 138, 0.10), transparent 40%),
-      #0c0d1d;
-  }
-  [data-theme='light'] body { background: #dfe1f0; }
-  app-root {
-    width: 390px;
-    height: min(844px, calc(100vh - 48px));
-    border-radius: 44px;
-    border: 10px solid #23264a;
-    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px #33385f;
-  }
-  .screen { padding-left: 20px; padding-right: 20px; }
+  :root { --content-max: 640px; --content-wide: 960px; --nav-h: 64px; --safe-top: 0px; --safe-bottom: 0px; }
+  .screen { padding: 40px 40px 48px; }
+}
+@media (min-width: 1440px) {
+  html { font-size: 17px; }
+  :root { --content-wide: 1100px; }
 }
 
 /* Pré-visualização no VS Code (ou com ?telemovel no endereço): a app aparece como no
    ecrã de um telemóvel — largura de telemóvel, altura toda, sem moldura.
    A classe é posta pelo script em index.html. Não afeta mais nenhum dispositivo. */
 html.phone-preview { font-size: 16px; }
-html.phone-preview:root { --content-max: 480px; --nav-h: 64px; --safe-top: 0px; --safe-bottom: 0px; }
+html.phone-preview:root { --content-max: 480px; --content-wide: 480px; --nav-h: 64px; --safe-top: 0px; --safe-bottom: 0px; }
 html.phone-preview body { display: flex; justify-content: center; align-items: stretch; background: var(--bg); }
 html.phone-preview app-root {
   width: min(430px, 100%);
@@ -178,7 +168,7 @@ html.phone-preview app-root {
   border-left: 1px solid var(--border);
   border-right: 1px solid var(--border);
 }
-html.phone-preview .screen { padding-left: 20px; padding-right: 20px; }
+html.phone-preview .screen { padding: 16px 20px 24px; }
 
 /* Telemóveis com pouca altura (ex.: iPhone SE) ou em horizontal */
 @media (max-height: 680px) {

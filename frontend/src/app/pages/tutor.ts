@@ -241,33 +241,6 @@ export class StudentDetailPage {
   }
 }
 
-/** Lista de alunos (item "Alunos" da barra no modo tutor). */
-@Component({
-  selector: 'mms-tutor-students',
-  imports: [RouterLink, Icon],
-  template: `
-    <div class="screen">
-      <div style="height:16px"></div>
-      <h1 class="screen-title" style="margin-bottom:20px">Os meus alunos</h1>
-      @for (s of students(); track s.learner_id) {
-        <a class="row-card" [routerLink]="['/tutor/aluno', s.learner_id]">
-          <div class="grow"><div class="title">{{ s.name }}</div><div class="muted">Unidade {{ s.level }} · {{ s.attempts }} tentativas</div></div>
-          <strong>{{ s.average !== null ? s.average + '%' : '—' }}</strong>
-          <mms-icon name="chevron-right" [size]="18" />
-        </a>
-      } @empty {
-        <div class="card muted">Ainda não tens alunos.</div>
-      }
-    </div>
-  `,
-})
-export class TutorStudentsPage {
-  protected readonly students = signal<TutorDashboard['students']>([]);
-  constructor() {
-    inject(Api).get<TutorDashboard>('/tutor').then((d) => this.students.set(d.students));
-  }
-}
-
 /** Exercícios atribuídos (item "Exercícios" da barra no modo tutor). */
 @Component({
   selector: 'mms-tutor-exercises',
@@ -276,7 +249,7 @@ export class TutorStudentsPage {
     <div class="screen">
       <div style="height:16px"></div>
       <h1 class="screen-title" style="margin-bottom:8px">Exercícios</h1>
-      <p class="subtitle">Além do percurso comum, podes dar a cada aluno exercícios específicos. Escolhe-os na ficha do aluno.</p>
+      <p class="subtitle">Além do percurso comum, podes dar a cada aluno exercícios específicos. Escolhe-os no Catálogo ou na ficha do aluno.</p>
       @for (a of list(); track a.assignment_id) {
         <a class="row-card" [routerLink]="['/tutor/aluno', a.learner_id]">
           <div class="grow"><div class="title">“{{ a.item.text }}” → {{ a.learner_name }}</div>

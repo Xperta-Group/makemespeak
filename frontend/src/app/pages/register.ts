@@ -4,11 +4,12 @@ import { Router, RouterLink } from '@angular/router';
 import { errorMessage } from '../core/api';
 import { AuthService } from '../core/auth.service';
 import { BackButton } from '../shared/back-button';
+import { PasswordField } from '../shared/password-field';
 
 /** 02 · Registo — sem escolha de aprendiz/tutor (é um modo da app — reunião 4) */
 @Component({
   selector: 'mms-register',
-  imports: [RouterLink, BackButton, FormsModule],
+  imports: [RouterLink, BackButton, PasswordField, FormsModule],
   template: `
     <form class="screen" (ngSubmit)="submit()">
       <mms-back fallback="/login" />
@@ -17,8 +18,8 @@ import { BackButton } from '../shared/back-button';
 
       <input class="field" name="name" placeholder="Nome de apresentação" autocomplete="nickname" required [(ngModel)]="name" />
       <input class="field" type="email" name="email" placeholder="Email" autocomplete="email" required [(ngModel)]="email" />
-      <input class="field" type="password" name="pw" placeholder="Palavra-passe (mín. 6 caracteres)" autocomplete="new-password" required [(ngModel)]="password" />
-      <input class="field" type="password" name="pw2" placeholder="Confirmar palavra-passe" autocomplete="new-password" required [(ngModel)]="confirm" />
+      <mms-password><input class="field" type="password" name="pw" placeholder="Palavra-passe (mín. 6 caracteres)" autocomplete="new-password" required [(ngModel)]="password" /></mms-password>
+      <mms-password><input class="field" type="password" name="pw2" placeholder="Confirmar palavra-passe" autocomplete="new-password" required [(ngModel)]="confirm" /></mms-password>
 
       <label class="terms">
         <input type="checkbox" name="terms" [(ngModel)]="accepted" />

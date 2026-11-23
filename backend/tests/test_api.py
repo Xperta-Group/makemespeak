@@ -79,6 +79,24 @@ def test_auth(client):
     assert client.get("/api/me").status_code == 401
 
 
+def test_edit_profile(client):
+    h = register(client, "edu@x.pt", name="Edu")
+    r = client.patch("/api/me", headers=h, json={"display_name": "  Eduardo  "})
+    assert r.json()["display_name"] == "Eduardo"
+    # mudar o email pede a palavra-passe atual
+    assert client.patch("/api/me", headers=h, json={"email": "novo@x.pt"}).status_code == 403
+    assert client.patch("/api/me", headers=h, json={"email": "novo@x.pt", "current_password": "errada"}).status_code == 403
+    register(client, "ocupado@x.pt")
+    assert client.patch("/api/me", headers=h, json={"email": "ocupado@x.pt", "current_password": "segredo1"}).status_code == 409
+    assert client.patch("/api/me", headers=h, json={"email": "Novo@X.pt", "current_password": "segredo1"}).json()["email"] == "novo@x.pt"
+    # palavra-passe
+    assert client.post("/api/me/password", headers=h, json={"current_password": "errada", "new_password": "outra12"}).status_code == 403
+    assert client.post("/api/me/password", headers=h, json={"current_password": "segredo1", "new_password": "123"}).status_code == 422
+    assert client.post("/api/me/password", headers=h, json={"current_password": "segredo1", "new_password": "outra12"}).status_code == 200
+    assert client.post("/api/auth/login", json={"email": "novo@x.pt", "password": "outra12"}).status_code == 200
+    assert client.post("/api/auth/login", json={"email": "novo@x.pt", "password": "segredo1"}).status_code == 401
+
+
 def test_path_and_lesson_flow(client):
     h = register(client, "bruno@x.pt")
     path = client.get("/api/path", headers=h).json()

@@ -34,10 +34,29 @@ class LoginIn(BaseModel):
     password: str
 
 
+def _check_email(v: str) -> str:
+    v = v.strip().lower()
+    if "@" not in v or "." not in v.split("@")[-1]:
+        raise ValueError("Email inválido")
+    return v
+
+
 class MeUpdate(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=60)
+    email: str | None = Field(default=None, max_length=100)
+    current_password: str | None = None  # obrigatória para mudar o email
     active_mode: Mode | None = None
     theme: Theme | None = None
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str | None) -> str | None:
+        return None if v is None else _check_email(v)
+
+
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=6, max_length=128)
 
 
 def me_dict(user: User) -> dict:
@@ -84,7 +103,16 @@ def get_me(user: User = Depends(current_user)):
 @router.patch("/me")
 def update_me(body: MeUpdate, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if body.display_name is not None:
-        user.display_name = body.display_name.strip()
+        name = body.display_name.strip()
+        if not name:
+            raise HTTPException(422, "O nome não pode ficar vazio")
+        user.display_name = name
+    if body.email is not None and body.email != user.email:
+        if not body.current_password or not verify_password(body.current_password, user.password_hash):
+            raise HTTPException(403, "Para mudar o email escreve a tua palavra-passe atual")
+        if db.scalar(select(User).where(User.email == body.email)):
+            raise HTTPException(409, "Já existe uma conta com este email")
+        user.email = body.email
     if body.theme is not None:
         user.theme = body.theme
     if body.active_mode is not None:
@@ -100,3 +128,12 @@ def update_me(body: MeUpdate, user: User = Depends(current_user), db: Session = 
         user.active_mode = body.active_mode
     db.commit()
     return me_dict(user)
+
+
+@router.post("/me/password")
+def change_password(body: PasswordChange, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(403, "A palavra-passe atual está errada")
+    user.password_hash = hash_password(body.new_password)
+    db.commit()
+    return {"ok": True}

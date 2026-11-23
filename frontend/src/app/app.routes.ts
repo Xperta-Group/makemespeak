@@ -5,6 +5,7 @@ import { AdminCataloguePage, AdminEditItemPage } from './pages/admin';
 import { AssignmentPage } from './pages/assignment';
 import { AssociateTutorPage } from './pages/associate-tutor';
 import { DevMouthsPage } from './pages/dev-mouths';
+import { EditProfilePage } from './pages/edit-profile';
 import { HomePage } from './pages/home';
 import { IpaPage } from './pages/ipa';
 import { LessonPlayerPage } from './pages/lesson-player';
@@ -13,8 +14,9 @@ import { PathPage } from './pages/path';
 import { ProfilePage } from './pages/profile';
 import { ProgressPage } from './pages/progress';
 import { RegisterPage } from './pages/register';
+import { TutorCataloguePage } from './pages/tutor-catalogue';
 import {
-  StudentDetailPage, TutorDashboardPage, TutorExercisesPage, TutorStudentsPage,
+  StudentDetailPage, TutorDashboardPage, TutorExercisesPage,
 } from './pages/tutor';
 
 /** Os números são os do fluxograma do 1.º protótipo de UI. */
@@ -29,6 +31,7 @@ export const routes: Routes = [
       { path: 'licao/:id', component: LessonPlayerPage },                    // 05–09 (treino e resultado)
       { path: 'tarefa/:id', component: AssignmentPage },                     // exercício do tutor
       { path: 'associar-tutor', component: AssociateTutorPage },             // 11
+      { path: 'perfil/editar', component: EditProfilePage },
       { path: 'tutor/aluno/:id', component: StudentDetailPage },             // 13
       { path: 'admin/item/novo', component: AdminEditItemPage, canActivate: [adminGuard] },  // 15
       { path: 'admin/item/:id', component: AdminEditItemPage, canActivate: [adminGuard] },
@@ -45,7 +48,8 @@ export const routes: Routes = [
           { path: 'progresso', component: ProgressPage },                    // 10
           { path: 'perfil', component: ProfilePage },
           { path: 'tutor', component: TutorDashboardPage },                  // 12
-          { path: 'tutor/alunos', component: TutorStudentsPage },
+          { path: 'tutor/catalogo', component: TutorCataloguePage },        // exercícios para atribuir
+          { path: 'tutor/alunos', redirectTo: 'tutor' },                     // os alunos estão no Painel
           { path: 'tutor/exercicios', component: TutorExercisesPage },
           { path: 'admin/catalogo', component: AdminCataloguePage, canActivate: [adminGuard] }, // 14
         ],

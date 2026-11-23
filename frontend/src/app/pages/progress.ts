@@ -11,7 +11,7 @@ import { soundInfo } from '../core/phonetics';
       <h1 class="screen-title" style="margin-bottom:20px">O meu progresso</h1>
       @if (stats(); as s) {
         @if (s.total_attempts === 0) {
-          <div class="card muted">Ainda não fizeste nenhum exercício. Começa no Percurso!</div>
+          <p class="empty muted">Ainda não fizeste nenhum exercício. Começa no Percurso!</p>
         } @else {
           <div class="card">
             <div class="head">
@@ -58,11 +58,13 @@ import { soundInfo } from '../core/phonetics';
           }
         }
       } @else {
-        <div class="card muted">A carregar…</div>
+        <p class="empty muted">A carregar…</p>
       }
     </div>
   `,
   styles: `
+    /* Mensagem sem caixa, ao centro do espaço livre do ecrã */
+    .empty { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; margin: 0 0 64px; padding: 0 12px; font-size: 1rem; }
     .head { display: flex; justify-content: space-between; align-items: center; }
     .chart { display: flex; align-items: stretch; gap: 8px; height: 120px; margin-top: 14px; }
     .col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }

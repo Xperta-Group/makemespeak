@@ -23,7 +23,7 @@ const LEARNER_NAV: NavItem[] = [
 ];
 
 const TUTOR_NAV: NavItem[] = [
-  { path: '/tutor/alunos', label: 'Alunos', icon: 'users' },
+  { path: '/tutor/catalogo', label: 'Catálogo', icon: 'list' },
   { path: '/ipa', label: 'IPA', glyph: 'ə' },
   { path: '/tutor', label: 'Painel', icon: 'home' },
   { path: '/tutor/exercicios', label: 'Exercícios', icon: 'edit' },
@@ -36,6 +36,7 @@ const TUTOR_NAV: NavItem[] = [
   template: `
     <main><router-outlet /></main>
     <nav aria-label="Navegação principal">
+      <div class="brand"><span class="logo ipa">ə</span> MakeMeSpeak</div>
       <div class="inner">
         @for (item of nav(); track item.path) {
           <a [routerLink]="item.path" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
@@ -81,6 +82,35 @@ const TUTOR_NAV: NavItem[] = [
     a.active { color: var(--text); font-weight: 600; }
     a.active .dot { background: var(--primary); color: var(--on-primary); }
     .glyph { font-size: 1.35rem; font-weight: 700; line-height: 1; }
+    .brand { display: none; }
+
+    /* Páginas dentro da app (com navegação) podem usar mais largura no computador */
+    main > ::ng-deep * > .screen { max-width: var(--content-wide); }
+
+    /* Computador: a barra passa para a esquerda (exceto na pré-visualização de telemóvel do VS Code), na vertical, com o nome da app */
+    @media (min-width: 1024px) {
+      :host-context(html:not(.phone-preview)) { flex-direction: row; }
+      :host-context(html:not(.phone-preview)) nav {
+        order: -1; width: 232px; border-top: none; border-right: 1px solid var(--border);
+        padding: 28px 16px; display: flex; flex-direction: column; gap: 28px;
+      }
+      :host-context(html:not(.phone-preview)) .brand {
+        display: flex; align-items: center; gap: 10px; padding: 0 8px;
+        font-weight: 700; font-size: 1.15rem; color: var(--text);
+      }
+      :host-context(html:not(.phone-preview)) .logo {
+        width: 40px; height: 40px; border-radius: 12px; background: var(--u1); color: #fff;
+        display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: 700;
+      }
+      :host-context(html:not(.phone-preview)) .inner { flex-direction: column; align-items: stretch; justify-content: flex-start; height: auto; gap: 6px; margin: 0; }
+      :host-context(html:not(.phone-preview)) a {
+        flex: none; flex-direction: row; gap: 12px; padding: 6px 8px; border-radius: 14px;
+        font-size: 0.95rem;
+      }
+      :host-context(html:not(.phone-preview)) a:hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
+      :host-context(html:not(.phone-preview)) .dot { width: 44px; height: 36px; border-radius: 12px; }
+      :host-context(html:not(.phone-preview)) a.active { background: color-mix(in srgb, var(--primary) 14%, transparent); }
+    }
   `,
 })
 export class Shell {

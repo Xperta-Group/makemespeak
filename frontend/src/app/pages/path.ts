@@ -97,7 +97,8 @@ import { Icon } from '../shared/icon';
     .count { font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums; }
     .locked-note { margin: 10px 0 0; }
 
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }
+    @media (min-width: 1024px) { .grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; } }
     .tile {
       display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
       min-height: 120px; padding: 14px; border-radius: 18px; text-align: left; cursor: pointer;

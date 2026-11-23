@@ -3,12 +3,12 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { errorMessage } from '../core/api';
 import { AuthService } from '../core/auth.service';
-import { Icon } from '../shared/icon';
+import { PasswordField } from '../shared/password-field';
 
 /** 01 · Iniciar sessão */
 @Component({
   selector: 'mms-login',
-  imports: [RouterLink, Icon, FormsModule],
+  imports: [RouterLink, PasswordField, FormsModule],
   template: `
     <form class="screen" (ngSubmit)="submit()">
       <div class="brand">
@@ -19,14 +19,10 @@ import { Icon } from '../shared/icon';
       <h1 class="screen-title" style="font-size:1.35rem">Entrar</h1>
 
       <input class="field" type="email" name="email" placeholder="Email" autocomplete="email" required [(ngModel)]="email" />
-      <div class="pw">
-        <input class="field" [type]="showPw() ? 'text' : 'password'" name="password" placeholder="Palavra-passe"
+      <mms-password>
+        <input class="field" type="password" name="password" placeholder="Palavra-passe"
                autocomplete="current-password" required [(ngModel)]="password" />
-        <button type="button" (click)="showPw.set(!showPw())"
-                [attr.aria-label]="showPw() ? 'Esconder palavra-passe' : 'Mostrar palavra-passe'">
-          <mms-icon [name]="showPw() ? 'eye-off' : 'eye'" [size]="18" />
-        </button>
-      </div>
+      </mms-password>
 
       @if (error()) { <p class="form-error">{{ error() }}</p> }
       <button class="btn" type="submit" [disabled]="busy()">{{ busy() ? 'A entrar…' : 'Entrar' }}</button>
@@ -42,12 +38,6 @@ import { Icon } from '../shared/icon';
     }
     .name { font-size: 1.6rem; font-weight: 700; margin-top: 14px; }
     .tag { color: var(--text-muted); font-size: 0.95rem; }
-
-    .pw { position: relative; }
-    .pw button {
-      position: absolute; right: 12px; top: 14px; background: none; border: none;
-      color: var(--text-muted); cursor: pointer; padding: 0;
-    }
   `,
 })
 export class LoginPage {
@@ -55,7 +45,6 @@ export class LoginPage {
   private readonly router = inject(Router);
   protected email = '';
   protected password = '';
-  protected readonly showPw = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
 

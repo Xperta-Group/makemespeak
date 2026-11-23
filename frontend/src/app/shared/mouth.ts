@@ -1,5 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { Features, describe, soundInfo } from '../core/phonetics';
+import { TONGUE_SHAPES } from './tongue-shapes';
 
 /*
  * Diagrama da boca em corte lateral (a pessoa olha para a esquerda).
@@ -17,7 +18,7 @@ type Pt = [number, number];
 
 interface Pose {
   jaw: number;                 // quanto o maxilar desce (px)
-  tongue: [Pt, Pt, Pt, Pt];    // ponta, lâmina, dorso, parte de trás
+  shape: string;               // contorno da língua (tongue-shapes.ts)
   lips: 'spread' | 'neutral' | 'rounded' | 'closed' | 'labiodental';
   velumDown: boolean;
   voiced: boolean;
@@ -30,15 +31,14 @@ interface Pose {
 
 function vowelPose(f: Extract<Features, { kind: 'vowel' }>): Pose {
   const jaw = { close: 2, 'close-mid': 6, mid: 9, 'open-mid': 13, open: 18 }[f.height];
-  // Ponto mais alto do dorso: altura conforme a vogal, recuo conforme anterior/central/posterior
-  const dy = { close: 80, 'close-mid': 88, mid: 96, 'open-mid': 104, open: 112 }[f.height];
-  const dx = { front: 94, central: 108, back: 126 }[f.backness];
-  const tip: Pt = [61, 116 + jaw * 0.9];
-  const blade: Pt = f.backness === 'front' ? [74, dy + 14] : f.backness === 'central' ? [78, dy + 18] : [80, dy + 22];
-  const back: Pt = f.backness === 'front' ? [132, dy + 20] : f.backness === 'central' ? [138, dy + 14] : [145, dy + 14];
-  const tongue: Pose['tongue'] = [tip, blade, [dx, dy], back];
+  // Contorno real da língua para esta vogal (ver tongue-shapes.ts)
+  const shape = {
+    front: { close: 'i', 'close-mid': 'e', mid: 'e', 'open-mid': 'E', open: 'a' },
+    central: { close: '1', 'close-mid': '1', mid: '6', 'open-mid': '6', open: 'a' },
+    back: { close: 'u', 'close-mid': 'o', mid: 'o', 'open-mid': 'O', open: 'O' },
+  }[f.backness][f.height];
   return {
-    jaw, tongue, velumDown: f.nasal, voiced: true, airMouth: true, bulge: f.height === 'close' ? 0.5 : 1,
+    jaw, shape, velumDown: f.nasal, voiced: true, airMouth: true, bulge: f.height === 'close' ? 0.5 : 1,
     lips: f.rounded ? 'rounded' : f.height === 'close' && f.backness === 'front' ? 'spread' : 'neutral',
   };
 }
@@ -47,27 +47,25 @@ function consonantPose(f: Extract<Features, { kind: 'consonant' }>): Pose {
   const nasal = f.manner === 'nasal';
   const closure = f.manner === 'stop' || nasal || f.manner === 'lateral' || f.manner === 'tap';
   const base: Pose = {
-    jaw: 4, tongue: [[61, 118], [78, 104], [106, 98], [138, 108]],
+    jaw: 4, shape: 'rest',
     lips: 'neutral', velumDown: nasal, voiced: f.voiced, airMouth: !nasal,
     contactKind: closure ? 'closure' : 'narrow', bulge: 0.55,
   };
   switch (f.place) {
     case 'bilabial':
-      return { ...base, jaw: 3, lips: 'closed', contact: [33, 96] };
+      return { ...base, jaw: 3, shape: 'p', lips: 'closed', contact: [33, 96] };
     case 'labiodental':
-      return { ...base, jaw: 3, lips: 'labiodental', contact: [47, 104] };
-    case 'alveolar': {
-      const gap = closure ? 0 : 4;
-      return { ...base, jaw: 3, tongue: [[63, 91 + gap], [76, 98 + gap], [104, 100], [138, 108]], contact: [64, 89] };
-    }
+      return { ...base, jaw: 3, shape: 'f', lips: 'labiodental', contact: [47, 104] };
+    case 'alveolar':
+      return { ...base, jaw: 3, shape: f.manner === 'fricative' ? 's' : 't', contact: [65, 87] };
     case 'postalveolar':
-      return { ...base, jaw: 3, lips: 'rounded', tongue: [[64, 104], [74, 90], [102, 96], [138, 108]], contact: [73, 86] };
+      return { ...base, jaw: 3, shape: 'S', lips: 'rounded', contact: [79, 80] };
     case 'palatal':
-      return { ...base, jaw: 3, tongue: [[61, 118], [74, 96], [96, 76], [134, 100]], contact: [96, 71] };
+      return { ...base, jaw: 3, shape: 'nh', contact: [90, 79] };
     case 'velar':
-      return { ...base, jaw: 5, tongue: [[61, 118], [80, 104], [124, 80], [145, 92]], contact: [128, 75] };
+      return { ...base, jaw: 5, shape: 'k', contact: [140, 89] };
     case 'uvular':
-      return { ...base, jaw: 6, tongue: [[61, 120], [84, 110], [118, 100], [148, 92]], contact: [156, 88] };
+      return { ...base, jaw: 6, shape: 'R', contact: [162, 99] };
   }
 }
 
@@ -83,40 +81,43 @@ function smooth(points: Pt[]): string {
   return d;
 }
 
+// Céu da boca (palato duro), tirado do mesmo desenho anatómico que as línguas
+const PALATE: Pt[] = [[56.1, 91.1], [60.3, 89.8], [64.4, 84.9], [68.6, 80.0], [72.7, 77.8], [76.8, 77.5], [81.0, 77.5], [85.1, 77.6], [89.3, 77.9], [93.4, 78.3], [97.5, 78.7], [101.7, 79.3], [105.8, 80.0], [110.0, 80.7], [114.1, 81.5], [118.2, 82.2], [122.4, 83.0], [126.5, 83.8], [130.7, 84.7]];
+const PALATE_PATH = smooth(PALATE);
+function palateY(x: number): number {
+  const v = [...PALATE, [146, 92] as Pt];
+  for (let i = 0; i < v.length - 1; i++) {
+    if (x >= v[i][0] && x <= v[i + 1][0]) return v[i][1] + (v[i + 1][1] - v[i][1]) * (x - v[i][0]) / (v[i + 1][0] - v[i][0]);
+  }
+  return x < v[0][0] ? v[0][1] : v[v.length - 1][1];
+}
+
 function geometry(pose: Pose) {
   const j = pose.jaw;
-  const [tip, blade, dorsum, back] = pose.tongue;
+  const c = TONGUE_SHAPES[pose.shape] ?? TONGUE_SHAPES['rest'];
 
-  // Língua (corte lateral), desenhada como uma língua real vista de lado: comprida e fina
-  // na ponta, mais grossa no corpo (dorso em arco) e com a raiz a descer em curva até à
-  // garganta, à frente da epiglote. Por baixo, o freio liga-a ao chão da boca.
-  const bump = (a: Pt, b: Pt, up: number): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - up];
-  const mid1 = bump(blade, dorsum, blade[1] > dorsum[1] + 8 ? 6 : blade[1] > dorsum[1] ? 3 : 0);
-  const mid2 = bump(dorsum, back, back[1] > dorsum[1] + 6 ? 5 : 3);
-  const floorY = 132 + j;
-  const low = (y: number) => Math.min(y, floorY);
-  const rootA: Pt = [back[0] + 10, Math.max(back[1] + 16, 112)];
-  const rootEnd: Pt = [148, 134 + j * 0.3];
-  // Face de cima: ponta → lâmina → dorso → parte de trás → raiz
-  const top = smooth([tip, blade, mid1, dorsum, mid2, back, rootA, rootEnd]);
-  // Face de baixo (de trás para a frente): raiz redonda e grossa, depois quase reta até à ponta fina
-  const uBlade: Pt = [blade[0] + 2, low(blade[1] + 15)];
-  const uTip: Pt = [tip[0] + 4, tip[1] + 6];
-  const uRoot: Pt = [130, low(145)];
-  const uBody: Pt = [(uRoot[0] + uBlade[0]) / 2, (uRoot[1] + uBlade[1]) / 2 + 2];
-  const bottom = smooth([rootEnd, [146, 142], [139, 146], uRoot, uBody, uBlade, uTip, tip]).replace(/^M [^C]*/, '');
-  const tongue = `${top} ${bottom} Z`;
-  // Freio da língua: só aparece quando há espaço entre a língua e o chão da boca
-  const frenulum = floorY - uBlade[1] > 3 ? `M ${uBlade[0] + 2} ${uBlade[1] + 1} Q ${uBlade[0] + 3} ${uBlade[1] + 4}, ${uBlade[0] + 6} ${Math.min(floorY + 1, uBlade[1] + 8)}` : '';
-  // Sulco central: linha suave paralela ao dorso
-  const groove = smooth([[blade[0] + 6, blade[1] + 6], [dorsum[0], dorsum[1] + 7], [back[0] - 2, back[1] + 8]]);
+  // Língua: contorno real (ver tongue-shapes.ts). Como num corte anatómico, a língua não
+  // "flutua": continua para baixo até ao chão da boca e à garganta, por isso a parte de
+  // baixo vai desvanecendo em vez de ter uma margem.
+  const outline = smooth(c);
+  const tongue = `${outline} L 146 186 L 128 200 L 96 200 L 70 178 Z`;
+  const first = c.findIndex(p => p[1] < 150);
+  let last = c.length - 1;
+  while (last > 0 && c[last][1] > 165) last--;
+  const tongueEdge = smooth(c.slice(Math.max(first, 0), last + 1));
 
-  // Caminho do ar pela boca: passa por cima da língua até sair entre os lábios
+  // Caminho do ar pela boca: a meio caminho entre a língua e o céu da boca, até sair pelos lábios
+  const topAt = (x: number) => {
+    const ys = c.filter(p => Math.abs(p[0] - x) < 4 && p[1] < 150).map(p => p[1]);
+    return ys.length ? Math.min(...ys) : undefined;
+  };
   const mouthY = pose.lips === 'labiodental' ? 103 : pose.lips === 'closed' ? 94 : (88 + 108 + j) / 2 - (pose.lips === 'rounded' ? 3 : 0);
-  const air = smooth([
-    [back[0] - 2, back[1] - 9], [dorsum[0], dorsum[1] - 7], [blade[0], blade[1] - 7],
-    [Math.min(tip[0], 58), Math.min(tip[1] - 5, mouthY + 2)], [24, mouthY],
-  ]);
+  const airPts: Pt[] = [];
+  for (const x of [146, 126, 106, 88, 72]) {
+    const t = topAt(x);
+    if (t !== undefined) airPts.push([x, (t + palateY(x)) / 2]);
+  }
+  const air = smooth([...airPts, [56, mouthY + 1], [24, mouthY]]);
 
   // Lábios
   let ulX = 31, llX = 32, llY = 108 + j, ulY = 88;
@@ -138,10 +139,10 @@ function geometry(pose: Pose) {
 
   // Véu do palato: levantado (fecha o nariz) ou em baixo (ar pelo nariz)
   const velum = pose.velumDown
-    ? `M 126 70 C 138 74, 146 86, 148 100`
-    : `M 126 70 C 142 70, 158 74, 170 82`;
+    ? `M 130.7 84.7 C 142 89, 150 100, 152 114`
+    : `M 130.7 84.7 C 146 89, 160 93, 172 95`;
 
-  return { tongue, groove, frenulum, upperLip, lowerLip, faceTop, faceBottom, lowerTeeth, velum, air };
+  return { tongue, tongueEdge, upperLip, lowerLip, faceTop, faceBottom, lowerTeeth, velum, air };
 }
 
 
@@ -245,23 +246,23 @@ let mouthIds = 0;
         <div class="view">
         <svg viewBox="0 0 200 200" role="img" [attr.aria-label]="'Boca vista de lado, som ' + symbol()">
           <!-- cavidade nasal e garganta -->
-          <path class="cavity" d="M 34 58 C 70 62, 120 58, 168 62 L 172 82 C 160 76, 140 70, 126 70 C 100 66, 80 76, 66 86 L 48 84 L 36 78 Z" />
+          <path class="cavity" d="M 34 58 C 70 62, 120 58, 168 62 L 172 90 C 160 86, 146 82, 131 80 C 112 76, 90 72, 74 73 C 66 75, 62 80, 58 86 L 48 84 L 36 78 Z" />
           <path class="cavity" d="M 172 60 C 180 80, 178 140, 176 200 L 132 200 C 136 190, 146 186, 150 182 Z" />
           <!-- palato duro (céu da boca) e alvéolos -->
-          <path class="palate" d="M 54 90 C 58 86, 62 85, 66 86 C 74 84, 84 74, 100 68 C 110 65, 120 67, 126 70" />
+          <path class="palate" [attr.d]="palatePath" />
           <path class="palate" [attr.d]="d.g.velum" />
           <!-- cara -->
           <path class="face" [attr.d]="d.g.faceTop" />
           <path class="face" [attr.d]="d.g.faceBottom" />
+          <!-- língua (por trás dos dentes) -->
+          <path class="tongue side" [attr.d]="d.g.tongue" [style.fill]="'url(#' + gradId + ')'" />
+          <path class="tongue-edge" [attr.d]="d.g.tongueEdge" />
           <!-- dentes -->
           <path class="tooth" d="M 48 86 L 55 87 L 56 103 L 50 106 Z" />
           <path class="tooth" [attr.d]="d.g.lowerTeeth" />
-          <!-- língua e lábios -->
-          <path class="tongue side" [attr.d]="d.g.tongue" [style.fill]="'url(#' + gradId + ')'" />
-          @if (d.g.frenulum) { <path class="frenulum" [attr.d]="d.g.frenulum" /> }
-          <path class="groove" [attr.d]="d.g.groove" />
+          <!-- lábios -->
           <!-- epiglote -->
-          <path class="epiglottis" d="M 153 160 C 156 151, 161 147, 165 151" />
+          <path class="epiglottis" d="M 150 192 C 152 182, 156 175, 163 173" />
           <path class="lip" [attr.d]="d.g.upperLip" />
           <path class="lip" [attr.d]="d.g.lowerLip" />
 
@@ -284,10 +285,11 @@ let mouthIds = 0;
             <path class="voice off" d="M 158 176 l 20 0" />
           }
           <defs>
-            <linearGradient [attr.id]="gradId" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient [attr.id]="gradId" gradientUnits="userSpaceOnUse" x1="0" y1="78" x2="0" y2="184">
               <stop offset="0" stop-color="#f48d9b" />
-              <stop offset="0.55" stop-color="#e06b7c" />
-              <stop offset="1" stop-color="#b94a5d" />
+              <stop offset="0.5" stop-color="#e06b7c" />
+              <stop offset="0.72" stop-color="#c95466" stop-opacity="0.85" />
+              <stop offset="1" stop-color="#b94a5d" stop-opacity="0" />
             </linearGradient>
             <marker id="mms-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
               <path d="M 0 0 L 10 5 L 0 10 z" class="arrowhead" />
@@ -379,8 +381,8 @@ let mouthIds = 0;
     .palate { fill: none; stroke: var(--text); stroke-width: 3; stroke-linecap: round; }
     .tooth { fill: #f4f4f6; stroke: #b8b8c0; stroke-width: 1; }
     .tongue { fill: #e66b7d; stroke: #a8414f; stroke-width: 1.5; stroke-linejoin: round; }
-    .frenulum { fill: none; stroke: #c25667; stroke-width: 1.6; stroke-linecap: round; }
-    .groove { fill: none; stroke: #a8414f; stroke-width: 1.2; opacity: 0.45; stroke-linecap: round; }
+    .tongue.side { stroke: none; }
+    .tongue-edge { fill: none; stroke: #a8414f; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
     .epiglottis { fill: none; stroke: var(--text-muted); stroke-width: 2; stroke-linecap: round; opacity: 0.7; }
     .lip { fill: #d9707f; stroke: #a94c5a; stroke-width: 1; }
     .air { fill: none; stroke: #6fb6ff; stroke-width: 2; stroke-dasharray: 5 4; }
@@ -411,6 +413,7 @@ export class Mouth {
   /** Na versão compacta, mostrar também a vista de frente. */
   readonly front = input(false);
   protected readonly clipId = `mms-mouth-clip-${++mouthIds}`;
+  protected readonly palatePath = PALATE_PATH;
   protected readonly gradId = `mms-tongue-grad-${mouthIds}`;
 
   protected readonly data = computed(() => {

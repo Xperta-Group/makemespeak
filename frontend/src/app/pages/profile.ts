@@ -15,8 +15,9 @@ import { Icon } from '../shared/icon';
       @if (me(); as m) {
         <div class="me">
           <div class="avatar">{{ initial() }}</div>
-          <div><div class="screen-title" style="font-size:1.3rem;margin:0">{{ m.display_name }}</div><div class="muted">{{ m.email }}</div></div>
+          <div class="who"><div class="screen-title" style="font-size:1.3rem;margin:0">{{ m.display_name }}</div><div class="muted">{{ m.email }}</div></div>
         </div>
+        <a class="btn secondary edit" routerLink="/perfil/editar"><mms-icon name="edit" [size]="18" /> Editar perfil</a>
 
         <h2 class="section-title">Modo</h2>
         <div class="segmented">
@@ -59,6 +60,8 @@ import { Icon } from '../shared/icon';
       display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: 700;
     }
     .note { margin: -8px 0 0; }
+    .who { min-width: 0; overflow-wrap: anywhere; }
+    .edit { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 16px; text-decoration: none; }
   `,
 })
 export class ProfilePage {

@@ -88,3 +88,11 @@ Estão todas marcadas com `AJUSTE` em `backend/app/models.py`. As principais sã
 - em `user`: `is_admin`, `active_mode`, `theme` e `display_name`, em vez de `role`.
 
 Convém atualizar o `.cdm` para ficar igual.
+
+## Créditos das imagens da boca
+
+As formas da língua e do céu da boca na vista lateral foram tiradas dos desenhos
+"Midsagittal articulations" de Richard Wright e Dan McCloy (Universidade de Washington),
+publicados em domínio público (CC0): https://github.com/drammock/phonetics-teaching-assets
+(os mesmos usados na Wikipédia, "IPA … Sagittal Section.svg"). Os contornos foram convertidos
+com `tools/extract_tongue.py` para `frontend/src/app/shared/tongue-shapes.ts`.

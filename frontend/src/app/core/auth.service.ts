@@ -37,8 +37,14 @@ export class AuthService {
     this.setMe(r.user);
   }
 
-  async update(changes: Partial<Pick<Me, 'display_name' | 'active_mode' | 'theme'>>): Promise<Me> {
+  async update(
+    changes: Partial<Pick<Me, 'display_name' | 'email' | 'active_mode' | 'theme'>> & { current_password?: string },
+  ): Promise<Me> {
     return this.setMe(await this.api.patch<Me>('/me', changes));
+  }
+
+  async changePassword(current_password: string, new_password: string): Promise<void> {
+    await this.api.post('/me/password', { current_password, new_password });
   }
 
   logout(): void {

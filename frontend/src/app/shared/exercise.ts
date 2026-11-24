@@ -5,7 +5,7 @@ import { API_URL, AttemptResult, Item } from '../core/api';
 import { errorInfo } from '../core/assessment-errors';
 import { soundInfo } from '../core/phonetics';
 import { Recorder, RecorderError } from '../core/recorder';
-import { canSpeak, speak } from '../core/speech';
+import { canSpeak, speak, speakSound } from '../core/speech';
 import { Icon } from './icon';
 import { Mouth } from './mouth';
 
@@ -15,6 +15,9 @@ type State = 'idle' | 'recording' | 'sending' | 'result' | 'error';
  * Um exercício: mostra a palavra/frase e o IPA, grava, envia para avaliação
  * e mostra o resultado som a som (SRS FR-01 a FR-08).
  */
+/** Nota mínima para a pronúncia contar como certa e se poder passar ao exercício seguinte. */
+export const PASS_SCORE = 80;
+
 @Component({
   selector: 'mms-exercise',
   imports: [Icon, Mouth],
@@ -61,6 +64,13 @@ type State = 'idle' | 'recording' | 'sending' | 'result' | 'error';
               <div class="progress-bar"><span [style.width.%]="r.score"></span></div>
             </div>
 
+            @if (allowRetry() && !passed()) {
+              <p class="must-retry" role="status">
+                Ainda não está certo. Vê a dica, ouve outra vez e tenta de novo:
+                precisas de pelo menos {{ passScore }}% para continuar.
+              </p>
+            }
+
             @for (h of hints(); track h.expected) {
               <div class="card hint">
                 <div class="hint-title">
@@ -94,11 +104,14 @@ type State = 'idle' | 'recording' | 'sending' | 'result' | 'error';
 
     @if (state() === 'result' && !allowRetry()) {
       <button class="btn" (click)="finish()">Continuar</button>
-    } @else if (state() === 'result') {
+    } @else if (state() === 'result' && passed()) {
       <div class="row">
-        <button class="btn secondary" (click)="reset()"><mms-icon name="refresh" [size]="18" /> Tentar de novo</button>
+        <button class="btn secondary" (click)="reset()"><mms-icon name="refresh" [size]="18" /> Repetir</button>
         <button class="btn" (click)="finish()">Continuar</button>
       </div>
+    } @else if (state() === 'result') {
+      <!-- Só se avança quando a pronúncia estiver certa -->
+      <button class="btn" (click)="reset()"><mms-icon name="refresh" [size]="18" /> Tentar de novo</button>
     } @else {
       <div class="record-area">
         @if (state() === 'recording') {
@@ -126,7 +139,7 @@ type State = 'idle' | 'recording' | 'sending' | 'result' | 'error';
           }
         </div>
       </div>
-      @if (state() === 'error' && attempted()) {
+      @if (state() === 'error' && attempted() && !allowRetry()) {
         <button class="btn secondary" (click)="finish()">Continuar sem repetir</button>
       }
     }
@@ -156,6 +169,10 @@ type State = 'idle' | 'recording' | 'sending' | 'result' | 'error';
     .chip.bad { background: var(--error-bg); color: var(--error); box-shadow: inset 0 0 0 2px var(--error); }
     .chip.bad .mark { background: var(--error); }
     .chip:not(.ok):not(.bad) .mark { display: none; }
+    .must-retry {
+      margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; font-size: 0.9rem; text-align: center;
+      background: color-mix(in srgb, var(--error) 12%, transparent); color: var(--text);
+    }
     .score { font-weight: 600; font-size: 0.95rem; margin: 6px 0 12px; display: flex; flex-direction: column; gap: 8px; }
     .score .progress-bar > span { background: var(--ok); }
     .score.perfect { color: var(--ok); font-size: 1.2rem; animation: pop 0.35s ease-out; }
@@ -213,6 +230,9 @@ export class Exercise implements OnDestroy {
 
   protected readonly target = computed(() => soundInfo(this.item().target_symbol));
   protected readonly error = computed(() => errorInfo(this.errorCode()));
+  protected readonly passScore = PASS_SCORE;
+  /** A pronúncia conta como certa a partir de PASS_SCORE (a mesma nota que passa as lições). */
+  protected readonly passed = computed(() => (this.result()?.score ?? 0) >= PASS_SCORE);
   protected readonly correct = computed(() => this.result()?.sounds.filter((s) => s.match).length ?? 0);
   protected readonly timeLabel = computed(() => {
     const t = this.elapsed();
@@ -242,7 +262,11 @@ export class Exercise implements OnDestroy {
   }
 
   protected listen(): void {
-    speak(this.item().text);
+    // Vogal sozinha: toca o som e a palavra-exemplo (a voz sintética lê mal "â" ou "ẽ" sozinhos)
+    const it = this.item();
+    const sound = it.learning_level === 1 ? soundInfo(it.target_symbol) : undefined;
+    if (sound) speakSound(sound);
+    else speak(it.text);
   }
 
   protected async start(): Promise<void> {

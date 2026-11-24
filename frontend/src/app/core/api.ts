@@ -5,10 +5,11 @@ import { firstValueFrom } from 'rxjs';
 import { catchError, throwError } from 'rxjs';
 
 /**
- * Endereço da API. Por omissão é o mesmo computador, porta 8000, o que também
- * funciona quando se abre a app no telemóvel pelo IP do PC (ex.: 192.168.1.10:4200).
+ * Endereço da API: sempre no mesmo endereço da app (/api).
+ * Em desenvolvimento, o `ng serve` reencaminha /api para a API na porta 8000 (proxy.conf.json).
+ * Assim funciona igual no computador e no telemóvel, com http ou https.
  */
-export const API_URL = `${location.protocol}//${location.hostname}:8000/api`;
+export const API_URL = '/api';
 
 const TOKEN_KEY = 'mms-token';
 
@@ -96,6 +97,8 @@ export interface Item {
   learning_level: number;
   lesson_id: number | null;
   lesson_title?: string | null;
+  /** Só nas lições: o aprendiz já acertou este exercício. */
+  done?: boolean;
 }
 
 export type LessonStatus = 'done' | 'available' | 'locked';
@@ -107,6 +110,7 @@ export interface PathLesson {
   status: LessonStatus;
   best_score: number | null;
   item_count: number;
+  items_done: number;
   preview: string[];        // sons em foco (IPA) ou primeiras palavras
   preview_is_ipa: boolean;
 }
@@ -128,6 +132,7 @@ export interface LessonDetail {
   is_test: boolean;
   unit: { level: number; title: string };
   pass_mark: number | null;
+  completed: boolean;
   items: Item[];
 }
 

@@ -8,7 +8,8 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import ContentItem, Learner, LearnerLessonProgress, Lesson, Unit
+from ..models import Attempt, ContentItem, Learner, LearnerLessonProgress, Lesson, Unit
+from .course import PASS_MARK
 
 
 def progress_map(db: Session, learner: Learner) -> dict[int, LearnerLessonProgress]:
@@ -27,8 +28,16 @@ def unit_status(unit: Unit, learner: Learner, progress: dict[int, LearnerLessonP
     return "current"
 
 
+def passed_items(db: Session, learner: Learner) -> set[int]:
+    """Exercícios em que o aprendiz já acertou a pronúncia (nota ≥ PASS_MARK) pelo menos uma vez."""
+    return set(db.scalars(
+        select(Attempt.contentitem_id).where(Attempt.learner_id == learner.user_id, Attempt.score >= PASS_MARK).distinct()
+    ))
+
+
 def build_path(db: Session, learner: Learner) -> dict:
     progress = progress_map(db, learner)
+    passed = passed_items(db, learner)
     units = db.scalars(select(Unit).order_by(Unit.learning_level)).all()
     out, next_lesson = [], None
     for unit in units:
@@ -62,6 +71,8 @@ def build_path(db: Session, learner: Learner) -> dict:
                 "status": status,
                 "best_score": p.best_score if p else None,
                 "item_count": len(lesson.items),
+                # exercícios já certos (para mostrar "2/5" e retomar a lição onde ficou)
+                "items_done": sum(1 for i in lesson.items if i.contentitem_id in passed),
             })
         out.append({
             "unit_id": unit.unit_id,

@@ -15,7 +15,7 @@ from ..security import current_learner
 from ..services import assessment
 from ..services.course import PASS_MARK
 from ..services.phonetics import compare, tokenize
-from ..services.progress import build_path, item_unlocked, lesson_unlocked
+from ..services.progress import build_path, item_unlocked, lesson_unlocked, passed_items
 
 router = APIRouter(prefix="/api", tags=["aprendizagem"])
 
@@ -48,13 +48,16 @@ def get_lesson(lesson_id: int, learner: Learner = Depends(current_learner), db: 
         raise HTTPException(404, "Lição não encontrada")
     if not lesson_unlocked(db, learner, lesson):
         raise HTTPException(403, "Esta lição ainda está bloqueada")
+    done = passed_items(db, learner)
     return {
         "lesson_id": lesson.lesson_id,
         "title": lesson.title,
         "is_test": lesson.is_test,
         "unit": {"level": lesson.unit.learning_level, "title": lesson.unit.title},
         "pass_mark": PASS_MARK if lesson.is_test else None,
-        "items": [item_dict(i) for i in lesson.items],
+        # já concluída alguma vez? (se não, a app retoma no primeiro exercício por acertar)
+        "completed": db.get(LearnerLessonProgress, (learner.user_id, lesson.lesson_id)) is not None,
+        "items": [{**item_dict(i), "done": i.contentitem_id in done} for i in lesson.items],
     }
 
 

@@ -101,27 +101,29 @@ def test_path_and_lesson_flow(client):
     h = register(client, "bruno@x.pt")
     path = client.get("/api/path", headers=h).json()
     units = path["units"]
-    assert [u["title"] for u in units] == ["Alfabeto fonético", "Sons difíceis", "Palavras", "Frases"]
+    assert [u["title"] for u in units] == ["Vogais", "Consoantes", "Palavras", "Frases"]
     assert [u["status"] for u in units] == ["current", "locked", "locked", "locked"]
     first, second = units[0]["lessons"][0], units[0]["lessons"][1]
     assert first["status"] == "available" and second["status"] == "locked"
     assert units[0]["lessons"][-1]["is_test"] and units[0]["lessons"][-1]["status"] == "available"
     assert path["next_lesson_id"] == first["lesson_id"]
     assert first["preview"] == ["a", "ɛ", "ɔ"] and first["preview_is_ipa"]
-    assert not units[2]["lessons"][0]["preview_is_ipa"] and units[2]["lessons"][0]["preview"][0] == "pai"
+    family = next(l for l in units[2]["lessons"] if l["title"] == "Família")
+    assert not family["preview_is_ipa"] and family["preview"][0] == "pai"
+    assert units[1]["lessons"][0]["preview"] == ["p", "b", "t", "d", "k"]
     assert client.get(f"/api/lessons/{second['lesson_id']}", headers=h).status_code == 403
 
     lesson = client.get(f"/api/lessons/{first['lesson_id']}", headers=h).json()
     item = lesson["items"][0]
-    assert item["text"] == "pá" and item["sounds"] == ["p", "a"] and item["target_symbol"] == "a"
+    assert item["text"] == "á" and item["sounds"] == ["a"] and item["target_symbol"] == "a"
 
     # não se pode fechar a lição sem fazer todos os exercícios
     assert client.post(f"/api/lessons/{first['lesson_id']}/complete", headers=h).status_code == 400
 
-    r = attempt(client, h, item["contentitem_id"], "p ɐ")
+    r = attempt(client, h, item["contentitem_id"], "ɐ")
     assert r.status_code == 200
     body = r.json()
-    assert body["score"] == 50 and body["sounds"][1] == {"expected": "a", "recognised": "ɐ", "match": False}
+    assert body["score"] == 0 and body["sounds"][0] == {"expected": "a", "recognised": "ɐ", "match": False}
     for it in lesson["items"]:
         assert attempt(client, h, it["contentitem_id"], " ".join(it["sounds"])).json()["score"] == 100
 
@@ -194,7 +196,7 @@ def test_tutor_flow(client):
 
     # atribuir um exercício de uma unidade que o aluno ainda não desbloqueou
     content = client.get("/api/content?q=carro", headers=tutor_h).json()
-    carro = next(c for c in content if c["learning_level"] == 2)
+    carro = next(c for c in content if c["learning_level"] == 3)
     assert client.post(f"/api/tutor/students/{kid_id}/assignments", headers=tutor_h,
                        json={"contentitem_ids": [carro["contentitem_id"]]}).json()["ok"]
     mine = client.get("/api/assignments", headers=kid).json()
@@ -219,11 +221,11 @@ def test_progress(client):
     h = register(client, "eva@x.pt")
     lesson = client.get("/api/path", headers=h).json()["units"][0]["lessons"][0]
     items = client.get(f"/api/lessons/{lesson['lesson_id']}", headers=h).json()["items"]
-    attempt(client, h, items[0]["contentitem_id"], "p ɐ")   # /a/ falha
-    attempt(client, h, items[1]["contentitem_id"], "ʃ ɐ")   # /a/ falha
-    attempt(client, h, items[2]["contentitem_id"], "p ɛ")   # certo
+    attempt(client, h, items[0]["contentitem_id"], "ɐ")   # /a/ falha
+    attempt(client, h, items[0]["contentitem_id"], "ɔ")   # /a/ falha
+    attempt(client, h, items[1]["contentitem_id"], "ɛ")   # certo
     p = client.get("/api/progress", headers=h).json()
-    assert p["total_attempts"] == 3 and p["average"] == round((50 + 50 + 100) / 3)
+    assert p["total_attempts"] == 3 and p["average"] == round((0 + 0 + 100) / 3)
     assert p["weak_sounds"][0]["sound"] == "a" and p["weak_sounds"][0]["accuracy"] == 0
     assert p["days"][-1]["accuracy"] == p["average"] and len(p["days"]) == 7
     assert p["streak"] == 1
@@ -282,3 +284,18 @@ def test_streak(client):
     assert set_days([0, 2, 3]) == 1        # falhou ontem: recomeça
     assert set_days([2, 3]) == 0           # passou um dia inteiro sem treinar
     assert set_days([0, 0, 1]) == 2        # vários exercícios no mesmo dia contam como 1 dia
+
+
+def test_lesson_resume(client):
+    """Sair a meio de uma lição: os exercícios certos ficam guardados e a lição retoma onde ficou."""
+    h = register(client, "retoma@x.pt")
+    first = client.get("/api/path", headers=h).json()["units"][0]["lessons"][0]
+    assert first["items_done"] == 0
+    lesson = client.get(f"/api/lessons/{first['lesson_id']}", headers=h).json()
+    assert lesson["completed"] is False and not any(i["done"] for i in lesson["items"])
+    a, b = lesson["items"][0], lesson["items"][1]
+    attempt(client, h, a["contentitem_id"], a["expected_ipa"].strip("/").replace("ˈ", ""))  # certo
+    attempt(client, h, b["contentitem_id"], "xyz")                                           # errado
+    lesson = client.get(f"/api/lessons/{first['lesson_id']}", headers=h).json()
+    assert [i["done"] for i in lesson["items"][:2]] == [True, False]
+    assert client.get("/api/path", headers=h).json()["units"][0]["lessons"][0]["items_done"] == 1

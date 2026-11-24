@@ -2,11 +2,14 @@
 Corre automaticamente no arranque da API e só insere o que ainda não existe."""
 import logging
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from .config import settings
-from .models import ContentItem, ContentType, IpaSymbol, Lesson, Unit, User
+from .models import (
+    Assignment, Attempt, AttemptSoundDetail, ContentItem, ContentType, IpaSymbol, Learner, LearnerLessonProgress,
+    Lesson, Unit, User,
+)
 from .security import hash_password
 from .services.course import COURSE
 from .services.phonetics import tokenize
@@ -22,24 +25,58 @@ def ensure_symbols(db: Session, ipa: str) -> None:
             existing.add(t)
 
 
+def _course_outline() -> list[tuple[str, list[str]]]:
+    return [(u["title"], [t for t, _ in u["lessons"]] + ["Teste geral"]) for u in COURSE]
+
+
+def _db_outline(db: Session) -> list[tuple[str, list[str]]]:
+    units = db.scalars(select(Unit).order_by(Unit.learning_level)).all()
+    return [(u.title, [l.title for l in u.lessons]) for u in units]
+
+
+def _remove_course(db: Session) -> None:
+    """Apaga o percurso antigo (e o progresso nele), para o criar de novo com a estrutura atual.
+    Os exercícios criados pelo administrador fora das lições ficam."""
+    items = select(ContentItem.contentitem_id).where(ContentItem.lesson_id.is_not(None))
+    attempts = select(Attempt.attempt_id).where(Attempt.contentitem_id.in_(items))
+    db.execute(delete(AttemptSoundDetail).where(AttemptSoundDetail.attempt_id.in_(attempts)))
+    db.execute(delete(Attempt).where(Attempt.contentitem_id.in_(items)))
+    db.execute(delete(Assignment).where(Assignment.contentitem_id.in_(items)))
+    db.execute(delete(LearnerLessonProgress))
+    db.execute(delete(ContentItem).where(ContentItem.lesson_id.is_not(None)))
+    db.execute(delete(Lesson))
+    db.execute(delete(Unit))
+    db.execute(update(Learner).values(current_learning_level=1))
+    db.flush()
+
+
+def _create_course(db: Session) -> None:
+    for level, u in enumerate(COURSE, start=1):
+        unit = Unit(learning_level=level, title=u["title"], description=u["description"])
+        db.add(unit)
+        lessons = [(t, items, False) for t, items in u["lessons"]] + [("Teste geral", u["test"], True)]
+        for pos, (title, items, is_test) in enumerate(lessons, start=1):
+            lesson = Lesson(position=pos, title=title, is_test=is_test, unit=unit)
+            db.add(lesson)
+            for i, (text, ipa, target, difficulty) in enumerate(items, start=1):
+                lesson.items.append(ContentItem(
+                    position=i, item_text=text, expected_ipa=ipa, target_symbol=target,
+                    content_type=ContentType(u["type"]), learning_level=level,
+                    difficulty_level=difficulty, reference_audio_uri="tts", language="pt-PT",
+                ))
+                ensure_symbols(db, ipa)
+                db.flush()
+
+
 def seed(db: Session) -> None:
     if db.scalar(select(func.count(Unit.unit_id))) == 0:
-        for level, u in enumerate(COURSE, start=1):
-            unit = Unit(learning_level=level, title=u["title"], description=u["description"])
-            db.add(unit)
-            lessons = [(t, items, False) for t, items in u["lessons"]] + [("Teste geral", u["test"], True)]
-            for pos, (title, items, is_test) in enumerate(lessons, start=1):
-                lesson = Lesson(position=pos, title=title, is_test=is_test, unit=unit)
-                db.add(lesson)
-                for i, (text, ipa, target, difficulty) in enumerate(items, start=1):
-                    lesson.items.append(ContentItem(
-                        position=i, item_text=text, expected_ipa=ipa, target_symbol=target,
-                        content_type=ContentType(u["type"]), learning_level=level,
-                        difficulty_level=difficulty, reference_audio_uri="tts", language="pt-PT",
-                    ))
-                    ensure_symbols(db, ipa)
-                    db.flush()
+        _create_course(db)
         log.info("Percurso inicial criado (%d unidades)", len(COURSE))
+    elif _db_outline(db) != _course_outline():
+        # O percurso mudou (unidades ou lições novas): recria-o. O progresso no percurso antigo perde-se.
+        log.warning("O percurso mudou: a recriar as unidades e lições (o progresso antigo no percurso é apagado)")
+        _remove_course(db)
+        _create_course(db)
 
     if settings.admin_email and db.scalar(select(User).where(User.email == settings.admin_email)) is None:
         db.add(User(email=settings.admin_email, password_hash=hash_password(settings.admin_password),

@@ -75,7 +75,7 @@ const WEEKDAY_FULL = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta
             <div class="hero-bar"><span [style.width.%]="n.unitPercent"></span></div>
           </a>
           <a class="btn" [routerLink]="['/licao', n.lesson.lesson_id]">
-            {{ n.lesson.status === 'available' && n.unitPercent === 0 ? 'Começar' : 'Continuar' }}
+            {{ n.lesson.items_done === 0 && n.unitPercent === 0 ? 'Começar' : 'Continuar' }}
           </a>
         } @else {
           <div class="card center"><strong>Concluíste o percurso todo!</strong><div class="muted">Podes repetir qualquer lição no Percurso.</div></div>

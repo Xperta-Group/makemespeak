@@ -1,10 +1,12 @@
 """
 Percurso comum a todos os aprendizes (português europeu).
 
-  Unidade 1 · Alfabeto fonético  → aprender os símbolos IPA, cada um com uma palavra-exemplo
-  Unidade 2 · Sons difíceis      → pares de palavras que só mudam num som (caro/carro…)
-  Unidade 3 · Palavras           → palavras completas do dia a dia
-  Unidade 4 · Frases             → frases curtas e trava-línguas
+  Unidade 1 · Vogais      → só os sons das vogais, um de cada vez (á, é, ó, ê, ô, i, u, nasais…)
+  Unidade 2 · Consoantes  → só os sons das consoantes, cada um junto ao "a" (pa, ba, cha, nha…)
+                            porque muitas consoantes (p, t, k…) não se conseguem dizer sozinhas
+  Unidade 3 · Palavras    → primeiro palavras com os sons treinados e os pares difíceis
+                            (caro/carro…), depois palavras do dia a dia
+  Unidade 4 · Frases      → frases curtas e trava-línguas
 
 Cada unidade termina com um teste geral (ata 3). Cada item tem:
   (texto, IPA esperado, som em foco ou None, dificuldade 1–3)
@@ -14,64 +16,73 @@ As transcrições seguem a pronúncia padrão de Lisboa.
 # fmt: off
 COURSE = [
     {
-        "title": "Alfabeto fonético",
-        "description": "Conhece os símbolos do Alfabeto Fonético Internacional e os sons do português.",
+        "title": "Vogais",
+        "description": "Os sons das vogais do português, um de cada vez.",
         "type": "IPA_SYMBOL",
         "lessons": [
             ("Vogais abertas", [
-                ("pá", "/ˈpa/", "a", 1), ("chá", "/ˈʃa/", "a", 1),
-                ("pé", "/ˈpɛ/", "ɛ", 1), ("café", "/kɐˈfɛ/", "ɛ", 1),
-                ("pó", "/ˈpɔ/", "ɔ", 1), ("avó", "/ɐˈvɔ/", "ɔ", 1),
+                ("á", "/a/", "a", 1), ("é", "/ɛ/", "ɛ", 1), ("ó", "/ɔ/", "ɔ", 1),
             ]),
             ("Vogais fechadas", [
-                ("dedo", "/ˈdedu/", "e", 1), ("ovo", "/ˈovu/", "o", 1),
-                ("vi", "/ˈvi/", "i", 1), ("rio", "/ˈʁiu/", "i", 1),
-                ("uva", "/ˈuvɐ/", "u", 1), ("tu", "/ˈtu/", "u", 1),
+                ("ê", "/e/", "e", 1), ("ô", "/o/", "o", 1), ("i", "/i/", "i", 1), ("u", "/u/", "u", 1),
             ]),
             ("Vogais reduzidas", [
-                ("cama", "/ˈkɐmɐ/", "ɐ", 1), ("mesa", "/ˈmezɐ/", "ɐ", 1),
-                ("pente", "/ˈpẽtɨ/", "ɨ", 2), ("sede", "/ˈsedɨ/", "ɨ", 2),
+                ("â", "/ɐ/", "ɐ", 1), ("e (mudo)", "/ɨ/", "ɨ", 2),
             ]),
             ("Vogais nasais", [
-                ("lã", "/ˈlɐ̃/", "ɐ̃", 1), ("maçã", "/mɐˈsɐ̃/", "ɐ̃", 1),
-                ("tempo", "/ˈtẽpu/", "ẽ", 2), ("sim", "/ˈsĩ/", "ĩ", 1),
-                ("bom", "/ˈbõ/", "õ", 1), ("um", "/ˈũ/", "ũ", 1),
+                ("ã", "/ɐ̃/", "ɐ̃", 1), ("ẽ", "/ẽ/", "ẽ", 2), ("ĩ", "/ĩ/", "ĩ", 1),
+                ("õ", "/õ/", "õ", 1), ("ũ", "/ũ/", "ũ", 1),
             ]),
             ("Semivogais", [
-                ("pai", "/ˈpaj/", "j", 1), ("mau", "/ˈmaw/", "w", 1),
-                ("rei", "/ˈʁɐj/", "j", 2), ("céu", "/ˈsɛw/", "w", 2),
-            ]),
-            ("Consoantes oclusivas", [
-                ("pato", "/ˈpatu/", "p", 1), ("bola", "/ˈbɔlɐ/", "b", 1),
-                ("teto", "/ˈtɛtu/", "t", 1), ("dado", "/ˈdadu/", "d", 1),
-                ("casa", "/ˈkazɐ/", "k", 1), ("gato", "/ˈɡatu/", "ɡ", 1),
-            ]),
-            ("Consoantes fricativas", [
-                ("faca", "/ˈfakɐ/", "f", 1), ("vaca", "/ˈvakɐ/", "v", 1),
-                ("sapo", "/ˈsapu/", "s", 1), ("zebra", "/ˈzebɾɐ/", "z", 1),
-                ("chave", "/ˈʃavɨ/", "ʃ", 1), ("janela", "/ʒɐˈnɛlɐ/", "ʒ", 1),
-            ]),
-            ("Nasais e laterais", [
-                ("mão", "/ˈmɐ̃w̃/", "m", 1), ("nariz", "/nɐˈɾiʃ/", "n", 1),
-                ("vinho", "/ˈviɲu/", "ɲ", 2), ("lua", "/ˈluɐ/", "l", 1),
-                ("filho", "/ˈfiʎu/", "ʎ", 2),
-            ]),
-            ("Os dois sons do r", [
-                ("caro", "/ˈkaɾu/", "ɾ", 2), ("pera", "/ˈpeɾɐ/", "ɾ", 2),
-                ("rato", "/ˈʁatu/", "ʁ", 2), ("carro", "/ˈkaʁu/", "ʁ", 2),
+                ("ai", "/aj/", "j", 1), ("au", "/aw/", "w", 1), ("ói", "/ɔj/", "j", 2), ("eu", "/ew/", "w", 2),
             ]),
         ],
         "test": [
-            ("pé", "/ˈpɛ/", "ɛ", 1), ("avó", "/ɐˈvɔ/", "ɔ", 1), ("uva", "/ˈuvɐ/", "u", 1),
-            ("bom", "/ˈbõ/", "õ", 1), ("pai", "/ˈpaj/", "j", 1), ("gato", "/ˈɡatu/", "ɡ", 1),
-            ("chave", "/ˈʃavɨ/", "ʃ", 1), ("filho", "/ˈfiʎu/", "ʎ", 2), ("rato", "/ˈʁatu/", "ʁ", 2),
+            ("á", "/a/", "a", 1), ("é", "/ɛ/", "ɛ", 1), ("ô", "/o/", "o", 1), ("i", "/i/", "i", 1),
+            ("u", "/u/", "u", 1), ("â", "/ɐ/", "ɐ", 1), ("ã", "/ɐ̃/", "ɐ̃", 1), ("õ", "/õ/", "õ", 1),
+            ("ai", "/aj/", "j", 1),
         ],
     },
     {
-        "title": "Sons difíceis",
-        "description": "Pares de palavras que só mudam num som. Ouve a diferença e diz cada uma.",
+        "title": "Consoantes",
+        "description": "Os sons das consoantes, cada um junto ao a para se ouvir bem.",
+        "type": "IPA_SYMBOL",
+        "lessons": [
+            ("Consoantes oclusivas", [
+                ("pa", "/pa/", "p", 1), ("ba", "/ba/", "b", 1), ("ta", "/ta/", "t", 1),
+                ("da", "/da/", "d", 1), ("ca", "/ka/", "k", 1), ("ga", "/ɡa/", "ɡ", 1),
+            ]),
+            ("Consoantes fricativas", [
+                ("fa", "/fa/", "f", 1), ("va", "/va/", "v", 1), ("sa", "/sa/", "s", 1),
+                ("za", "/za/", "z", 1), ("cha", "/ʃa/", "ʃ", 1), ("ja", "/ʒa/", "ʒ", 1),
+            ]),
+            ("Nasais e laterais", [
+                ("ma", "/ma/", "m", 1), ("na", "/na/", "n", 1), ("nha", "/ɲa/", "ɲ", 2),
+                ("la", "/la/", "l", 1), ("lha", "/ʎa/", "ʎ", 2),
+            ]),
+            ("Os dois sons do r", [
+                ("ara", "/aɾa/", "ɾ", 2), ("ra", "/ʁa/", "ʁ", 2), ("arra", "/aʁa/", "ʁ", 2),
+            ]),
+        ],
+        "test": [
+            ("ba", "/ba/", "b", 1), ("ga", "/ɡa/", "ɡ", 1), ("va", "/va/", "v", 1), ("cha", "/ʃa/", "ʃ", 1),
+            ("ja", "/ʒa/", "ʒ", 1), ("nha", "/ɲa/", "ɲ", 2), ("lha", "/ʎa/", "ʎ", 2), ("ara", "/aɾa/", "ɾ", 2),
+            ("ra", "/ʁa/", "ʁ", 2),
+        ],
+    },
+    {
+        "title": "Palavras",
+        "description": "Palavras completas: primeiro com os sons que treinaste, depois do dia a dia.",
         "type": "WORD",
         "lessons": [
+            ("Palavras com vogais", [
+                ("pá", "/ˈpa/", "a", 1), ("pé", "/ˈpɛ/", "ɛ", 1), ("avó", "/ɐˈvɔ/", "ɔ", 1),
+                ("ovo", "/ˈovu/", "o", 1), ("uva", "/ˈuvɐ/", "u", 1), ("lã", "/ˈlɐ̃/", "ɐ̃", 1),
+            ]),
+            ("Palavras com consoantes", [
+                ("pato", "/ˈpatu/", "p", 1), ("gato", "/ˈɡatu/", "ɡ", 1), ("faca", "/ˈfakɐ/", "f", 1),
+                ("chave", "/ˈʃavɨ/", "ʃ", 1), ("janela", "/ʒɐˈnɛlɐ/", "ʒ", 1), ("filho", "/ˈfiʎu/", "ʎ", 2),
+            ]),
             ("r fraco e r forte", [
                 ("caro", "/ˈkaɾu/", "ɾ", 2), ("carro", "/ˈkaʁu/", "ʁ", 2),
                 ("muro", "/ˈmuɾu/", "ɾ", 2), ("murro", "/ˈmuʁu/", "ʁ", 2),
@@ -92,18 +103,6 @@ COURSE = [
                 ("pão", "/ˈpɐ̃w̃/", "ɐ̃", 2), ("mãe", "/ˈmɐ̃j̃/", "ɐ̃", 2),
                 ("põe", "/ˈpõj̃/", "õ", 3), ("pães", "/ˈpɐ̃j̃ʃ/", "ɐ̃", 3),
             ]),
-        ],
-        "test": [
-            ("carro", "/ˈkaʁu/", "ʁ", 2), ("caro", "/ˈkaɾu/", "ɾ", 2), ("olho", "/ˈoʎu/", "ʎ", 2),
-            ("unha", "/ˈuɲɐ/", "ɲ", 2), ("já", "/ˈʒa/", "ʒ", 1), ("casa", "/ˈkazɐ/", "z", 2),
-            ("pão", "/ˈpɐ̃w̃/", "ɐ̃", 2), ("mãe", "/ˈmɐ̃j̃/", "ɐ̃", 2),
-        ],
-    },
-    {
-        "title": "Palavras",
-        "description": "Palavras completas do dia a dia.",
-        "type": "WORD",
-        "lessons": [
             ("Família", [
                 ("pai", "/ˈpaj/", None, 1), ("irmão", "/iɾˈmɐ̃w̃/", None, 2),
                 ("avô", "/ɐˈvo/", None, 1), ("filha", "/ˈfiʎɐ/", None, 2), ("tio", "/ˈtiu/", None, 1),
@@ -125,9 +124,10 @@ COURSE = [
             ]),
         ],
         "test": [
+            ("carro", "/ˈkaʁu/", "ʁ", 2), ("caro", "/ˈkaɾu/", "ɾ", 2), ("olho", "/ˈoʎu/", "ʎ", 2),
+            ("unha", "/ˈuɲɐ/", "ɲ", 2), ("casa", "/ˈkazɐ/", "z", 2), ("mãe", "/ˈmɐ̃j̃/", "ɐ̃", 2),
             ("irmão", "/iɾˈmɐ̃w̃/", None, 2), ("cadeira", "/kɐˈdɐjɾɐ/", None, 2),
-            ("queijo", "/ˈkɐjʒu/", None, 2), ("laranja", "/lɐˈɾɐ̃ʒɐ/", None, 2),
-            ("coelho", "/kuˈɐʎu/", None, 3), ("telhado", "/tɨˈʎadu/", None, 3),
+            ("queijo", "/ˈkɐjʒu/", None, 2), ("coelho", "/kuˈɐʎu/", None, 3),
         ],
     },
     {

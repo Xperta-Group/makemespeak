@@ -5,7 +5,7 @@ import { soundInfo } from '../core/phonetics';
 import { speak, speakSound } from '../core/speech';
 import { Icon } from '../shared/icon';
 
-const UNITS = ['', 'Alfabeto fonético', 'Sons difíceis', 'Palavras', 'Frases'];
+const UNITS = ['', 'Vogais', 'Consoantes', 'Palavras', 'Frases'];
 
 type Filter = 'all' | 'sound' | 'word' | 'sentence';
 

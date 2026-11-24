@@ -5,7 +5,7 @@ import { Api, Assignment, Item, StudentDetail, TutorDashboard, errorMessage } fr
 import { BackButton } from '../shared/back-button';
 import { Icon } from '../shared/icon';
 
-const UNITS = ['', 'Alfabeto fonético', 'Sons difíceis', 'Palavras', 'Frases'];
+const UNITS = ['', 'Vogais', 'Consoantes', 'Palavras', 'Frases'];
 
 /** 12 · Painel do tutor: código, pedidos pendentes e alunos. */
 @Component({

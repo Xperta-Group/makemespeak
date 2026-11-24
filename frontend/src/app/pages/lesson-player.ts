@@ -8,7 +8,7 @@ import { LearnCard } from '../shared/learn-card';
 type Step = { kind: 'learn'; symbol: string } | { kind: 'practice'; item: Item };
 
 /**
- * Lição: na unidade 1 cada som novo aparece primeiro num cartão (símbolo,
+ * Lição: nas unidades 1 e 2 cada som novo aparece primeiro num cartão (símbolo,
  * exemplo e posição da boca) e depois pratica-se. No fim a lição é fechada
  * na API, que desbloqueia a seguinte.
  */
@@ -114,8 +114,8 @@ export class LessonPlayerPage {
       const steps: Step[] = [];
       const taught = new Set<string>();
       for (const item of l.items) {
-        // Unidade 1: apresentar cada símbolo novo antes de o praticar
-        if (l.unit.level === 1 && !l.is_test && item.target_symbol && !taught.has(item.target_symbol)) {
+        // Unidades 1 e 2 (vogais e consoantes): apresentar cada som novo antes de o praticar
+        if (l.unit.level <= 2 && !l.is_test && item.target_symbol && !taught.has(item.target_symbol)) {
           taught.add(item.target_symbol);
           steps.push({ kind: 'learn', symbol: item.target_symbol });
         }
@@ -123,6 +123,18 @@ export class LessonPlayerPage {
       }
       this.steps.set(steps);
       this.lesson.set(l);
+      // Retomar onde ficou: numa lição ainda por concluir, salta os exercícios já certos
+      if (!l.is_test && !l.completed) {
+        const i = steps.findIndex((s) => s.kind === 'practice' && !s.item.done);
+        if (i === -1) {
+          await this.finish(); // já estavam todos certos: só falta fechar a lição
+        } else {
+          const prev = steps[i - 1];
+          // se o som ainda não foi praticado, mostra primeiro o cartão que o ensina
+          const start = prev?.kind === 'learn' && steps[i].kind === 'practice' && prev.symbol === steps[i].item.target_symbol ? i - 1 : i;
+          this.index.set(start);
+        }
+      }
     } catch (e) {
       this.error.set(errorMessage(e));
     }
@@ -133,6 +145,10 @@ export class LessonPlayerPage {
       this.index.update((i) => i + 1);
       return;
     }
+    await this.finish();
+  }
+
+  private async finish(): Promise<void> {
     this.finishing.set(true);
     try {
       this.summary.set(await this.api.post<LessonComplete>(`/lessons/${this.lesson()!.lesson_id}/complete`));

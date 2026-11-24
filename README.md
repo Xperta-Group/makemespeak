@@ -96,3 +96,21 @@ As formas da língua e do céu da boca na vista lateral foram tiradas dos desenh
 publicados em domínio público (CC0): https://github.com/drammock/phonetics-teaching-assets
 (os mesmos usados na Wikipédia, "IPA … Sagittal Section.svg"). Os contornos foram convertidos
 com `tools/extract_tongue.py` para `frontend/src/app/shared/tongue-shapes.ts`.
+
+## Experimentar no telemóvel (mesma rede Wi-Fi)
+
+O telemóvel só deixa usar o microfone em páginas `https`, por isso há um comando próprio:
+
+```
+cd makemespeak-app\backend
+.venv\Scripts\Activate.ps1
+uvicorn app.main:app --reload
+```
+```
+cd makemespeak-app\frontend
+npm run telemovel
+```
+
+No telemóvel abre `https://IP-DO-PC:4200` (o IP vê-se com `ipconfig`, "Endereço IPv4" do Wi-Fi)
+e aceita o aviso de certificado (é um certificado de teste feito pelo próprio PC).
+A app fala com a API através do próprio `ng serve` (`frontend/proxy.conf.json`), por isso só a porta 4200 tem de estar aberta.

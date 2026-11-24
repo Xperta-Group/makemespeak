@@ -3,6 +3,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -87,14 +88,18 @@ async def create_attempt(
         samples = assessment.read_wav(data)
         del data
         assessment.check_audio(samples)
-        recognised = assessment.get_engine().recognise(samples)
+        samples = assessment.trim_silence(samples)
+        expected = tokenize(item.expected_ipa)
+        # O modelo é pesado: corre noutra thread para não bloquear os outros pedidos à API
+        analysis = await run_in_threadpool(lambda: assessment.get_engine().analyse(samples, expected))
     except assessment.AssessmentError as exc:
         status = 503 if exc.code == "ENGINE_UNAVAILABLE" else 422
         return JSONResponse({"code": exc.code, "detail": str(exc)}, status_code=status)
     finally:
         samples = None  # descartar o áudio (SRS: nunca guardar)
 
-    sounds, score = compare(item.expected_ipa, recognised)
+    recognised = analysis.recognised
+    sounds, score, extras = compare(item.expected_ipa, recognised, analysis.expected_ok)
 
     symbols = {s.symbol_char: s.ipa_symbol_id for s in db.scalars(select(IpaSymbol))}
 
@@ -128,6 +133,7 @@ async def create_attempt(
         "expected_ipa": item.expected_ipa,
         "recognised_ipa": recognised,
         "sounds": [{"expected": s.expected, "recognised": s.recognised, "match": s.match} for s in sounds],
+        "extra": extras,  # sons ditos a mais (também contam como erro)
     }
 
 

@@ -20,8 +20,8 @@ class FakeEngine:
     name = "fake"
     next_ipa = ""
 
-    def recognise(self, samples):
-        return FakeEngine.next_ipa
+    def analyse(self, samples, expected):
+        return assessment.Analysis(FakeEngine.next_ipa)
 
 
 def make_wav(kind: str = "speech") -> bytes:

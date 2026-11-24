@@ -68,6 +68,38 @@ def _create_course(db: Session) -> None:
                 db.flush()
 
 
+def _sync_items(db: Session) -> int:
+    """Mesmas unidades e lições, mas exercícios diferentes numa lição: troca só os dessa lição
+    (o progresso nas outras lições fica). Devolve quantas lições foram atualizadas."""
+    changed = 0
+    units = db.scalars(select(Unit).order_by(Unit.learning_level)).all()
+    for level, (unit, u) in enumerate(zip(units, COURSE), start=1):
+        wanted_lessons = [items for _, items in u["lessons"]] + [u["test"]]
+        for lesson, wanted in zip(unit.lessons, wanted_lessons):
+            current = [(i.item_text, i.expected_ipa, i.target_symbol, i.difficulty_level) for i in lesson.items]
+            if current == list(wanted):
+                continue
+            ids = [i.contentitem_id for i in lesson.items]
+            attempts = select(Attempt.attempt_id).where(Attempt.contentitem_id.in_(ids))
+            db.execute(delete(AttemptSoundDetail).where(AttemptSoundDetail.attempt_id.in_(attempts)))
+            db.execute(delete(Attempt).where(Attempt.contentitem_id.in_(ids)))
+            db.execute(delete(Assignment).where(Assignment.contentitem_id.in_(ids)))
+            db.execute(delete(LearnerLessonProgress).where(LearnerLessonProgress.lesson_id == lesson.lesson_id))
+            db.execute(delete(ContentItem).where(ContentItem.contentitem_id.in_(ids)))
+            db.flush()
+            db.expire(lesson)
+            for i, (text, ipa, target, difficulty) in enumerate(wanted, start=1):
+                db.add(ContentItem(
+                    lesson_id=lesson.lesson_id, position=i, item_text=text, expected_ipa=ipa, target_symbol=target,
+                    content_type=ContentType(u["type"]), learning_level=level,
+                    difficulty_level=difficulty, reference_audio_uri="tts", language="pt-PT",
+                ))
+                ensure_symbols(db, ipa)
+            db.flush()
+            changed += 1
+    return changed
+
+
 def seed(db: Session) -> None:
     if db.scalar(select(func.count(Unit.unit_id))) == 0:
         _create_course(db)
@@ -77,6 +109,10 @@ def seed(db: Session) -> None:
         log.warning("O percurso mudou: a recriar as unidades e lições (o progresso antigo no percurso é apagado)")
         _remove_course(db)
         _create_course(db)
+    else:
+        n = _sync_items(db)
+        if n:
+            log.warning("Exercícios atualizados em %d lição(ões) (o progresso nessas lições foi apagado)", n)
 
     if settings.admin_email and db.scalar(select(User).where(User.email == settings.admin_email)) is None:
         db.add(User(email=settings.admin_email, password_hash=hash_password(settings.admin_password),

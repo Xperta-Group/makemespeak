@@ -9,6 +9,7 @@ from .config import settings
 from .database import Base, SessionLocal, engine
 from .routers import admin, auth, learning, tts, tutor
 from .seed import seed
+from .services.assessment import preload_in_background
 
 logging.basicConfig(level=logging.INFO)
 
@@ -19,6 +20,7 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(engine)
     with SessionLocal() as db:
         seed(db)
+    preload_in_background()  # o modelo de pronúncia começa a carregar já, em segundo plano
     if settings.jwt_secret.startswith("dev-secret"):
         logging.warning("JWT_SECRET por definir: usa o .env antes de pôr a app online")
     yield

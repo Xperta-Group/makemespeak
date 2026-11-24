@@ -53,13 +53,29 @@ export const PASS_SCORE = 80;
                   <mms-icon class="mark" [name]="s.match ? 'check' : 'x'" [size]="11" [stroke]="3.5" />
                 </span>
               }
+              @for (x of r.extra ?? []; track $index) {
+                <span class="chip ipa bad extra" title="Som a mais">
+                  +{{ x }}
+                  <mms-icon class="mark" name="x" [size]="11" [stroke]="3.5" />
+                </span>
+              }
             </div>
+            @if (r.extra?.length) {
+              <p class="extra-note" role="status">
+                @if (item().learning_level <= 2) {
+                  Disseste sons a mais. Neste exercício diz só <strong class="ipa">{{ item().text }}</strong>, sem mais nada.
+                } @else {
+                  Disseste sons a mais do que os da palavra.
+                }
+              </p>
+            }
 
             <div class="score" [class.perfect]="r.score === 100">
               @if (r.score === 100) {
                 <mms-icon name="check" [size]="18" [stroke]="3" /> Perfeito!
               } @else {
                 {{ correct() }} de {{ r.sounds.length }} sons certos
+                @if (r.extra?.length) { · {{ r.extra.length }} a mais }
               }
               <div class="progress-bar"><span [style.width.%]="r.score"></span></div>
             </div>
@@ -132,7 +148,7 @@ export const PASS_SCORE = 80;
         </button>
         <div class="muted hint-text">
           @switch (state()) {
-            @case ('recording') { {{ timeLabel() }} · Toca para parar }
+            @case ('recording') { {{ timeLabel() }} · Para sozinho quando acabares }
             @case ('sending') { A ouvir a tua pronúncia… }
             @case ('error') { Toca para tentar de novo }
             @default { Toca e diz em voz alta }
@@ -169,6 +185,9 @@ export const PASS_SCORE = 80;
     .chip.bad { background: var(--error-bg); color: var(--error); box-shadow: inset 0 0 0 2px var(--error); }
     .chip.bad .mark { background: var(--error); }
     .chip:not(.ok):not(.bad) .mark { display: none; }
+    .chip.extra { border-style: dashed; }
+    .extra-note { margin: -4px 0 12px; font-size: 0.88rem; color: var(--text-muted); }
+    .extra-note strong { color: var(--text); }
     .must-retry {
       margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; font-size: 0.9rem; text-align: center;
       background: color-mix(in srgb, var(--error) 12%, transparent); color: var(--text);
@@ -258,6 +277,12 @@ export class Exercise implements OnDestroy {
         this.attempted.set(false);
         this.state.set('idle');
       });
+    });
+    // Parar sozinho quando a pessoa acaba de falar (deixa de ser preciso carregar em "parar")
+    effect(() => {
+      if (this.recorder.finishedSpeaking() && untracked(() => this.state()) === 'recording') {
+        untracked(() => this.stop());
+      }
     });
   }
 

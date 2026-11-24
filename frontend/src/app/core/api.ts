@@ -144,6 +144,8 @@ export interface AttemptResult {
   expected_ipa: string;
   recognised_ipa: string;
   sounds: SoundResult[];
+  /** Sons ditos a mais (também contam como erro). */
+  extra: string[];
 }
 
 export interface LessonComplete {

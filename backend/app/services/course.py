@@ -1,7 +1,9 @@
 """
 Percurso comum a todos os aprendizes (português europeu).
 
-  Unidade 1 · Vogais      → só os sons das vogais, um de cada vez (á, é, ó, ê, ô, i, u, nasais…)
+  Unidade 1 · Vogais      → só os sons das vogais, um de cada vez (á, é, ó, ê, ô, i, u, nasais…);
+                            as vogais reduzidas (ɐ, ɨ) treinam-se em palavras curtas, porque
+                            só existem em sílabas fracas
   Unidade 2 · Consoantes  → só os sons das consoantes, cada um junto ao "a" (pa, ba, cha, nha…)
                             porque muitas consoantes (p, t, k…) não se conseguem dizer sozinhas
   Unidade 3 · Palavras    → primeiro palavras com os sons treinados e os pares difíceis
@@ -26,8 +28,11 @@ COURSE = [
             ("Vogais fechadas", [
                 ("ê", "/e/", "e", 1), ("ô", "/o/", "o", 1), ("i", "/i/", "i", 1), ("u", "/u/", "u", 1),
             ]),
+            # O ɐ e o ɨ só existem em sílabas fracas (não se conseguem dizer bem sozinhos),
+            # por isso treinam-se dentro de palavras curtas, no fim da palavra.
             ("Vogais reduzidas", [
-                ("â", "/ɐ/", "ɐ", 1), ("e (mudo)", "/ɨ/", "ɨ", 2),
+                ("casa", "/ˈkazɐ/", "ɐ", 1), ("mesa", "/ˈmezɐ/", "ɐ", 1),
+                ("pente", "/ˈpẽtɨ/", "ɨ", 2), ("sede", "/ˈsedɨ/", "ɨ", 2),
             ]),
             ("Vogais nasais", [
                 ("ã", "/ɐ̃/", "ɐ̃", 1), ("ẽ", "/ẽ/", "ẽ", 2), ("ĩ", "/ĩ/", "ĩ", 1),
@@ -39,7 +44,7 @@ COURSE = [
         ],
         "test": [
             ("á", "/a/", "a", 1), ("é", "/ɛ/", "ɛ", 1), ("ô", "/o/", "o", 1), ("i", "/i/", "i", 1),
-            ("u", "/u/", "u", 1), ("â", "/ɐ/", "ɐ", 1), ("ã", "/ɐ̃/", "ɐ̃", 1), ("õ", "/õ/", "õ", 1),
+            ("u", "/u/", "u", 1), ("casa", "/ˈkazɐ/", "ɐ", 1), ("ã", "/ɐ̃/", "ɐ̃", 1), ("õ", "/õ/", "õ", 1),
             ("ai", "/aj/", "j", 1),
         ],
     },

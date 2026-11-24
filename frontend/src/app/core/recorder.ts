@@ -20,12 +20,16 @@ export class RecorderError extends Error {
 
 const TARGET_RATE = 16000;
 const BARS = 24;
+/** Segundos de silêncio depois de falar até a gravação parar sozinha. */
+const SILENCE_TO_STOP = 1.2;
 
 @Injectable({ providedIn: 'root' })
 export class Recorder {
   /** Níveis do microfone (0–1) para desenhar a onda enquanto se grava. */
   readonly levels = signal<number[]>(new Array(BARS).fill(0));
   readonly recording = signal(false);
+  /** Fica true quando a pessoa já falou e depois ficou em silêncio: a gravação pode parar sozinha. */
+  readonly finishedSpeaking = signal(false);
 
   private stream?: MediaStream;
   private ctx?: AudioContext;
@@ -47,19 +51,33 @@ export class Recorder {
     }
 
     this.chunks = [];
+    this.finishedSpeaking.set(false);
     this.ctx = new AudioCtx() as AudioContext;
     await this.ctx.resume();
     this.source = this.ctx.createMediaStreamSource(this.stream);
     // ScriptProcessor está marcado como antigo, mas funciona em todos os navegadores
     // (incluindo Safari) e não precisa de ficheiros à parte como o AudioWorklet.
     this.processor = this.ctx.createScriptProcessor(4096, 1, 1);
+    // Deteção do fim da fala: mede o ruído de fundo no início e, depois de a pessoa falar,
+    // conta quanto tempo está em silêncio. Assim não é preciso carregar em "parar" e o áudio
+    // enviado é mais curto (a avaliação fica mais rápida).
+    const rate = this.ctx.sampleRate;
+    let elapsed = 0, floor = 0, floorFrames = 0, spoke = 0, silence = 0;
     this.processor.onaudioprocess = (e) => {
       const input = e.inputBuffer.getChannelData(0);
       this.chunks.push(new Float32Array(input));
       let sum = 0;
       for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
-      const level = Math.min(1, Math.sqrt(sum / input.length) * 6);
+      const rms = Math.sqrt(sum / input.length);
+      const level = Math.min(1, rms * 6);
       this.levels.update((l) => [...l.slice(1), level]);
+
+      const dt = input.length / rate;
+      elapsed += dt;
+      if (elapsed < 0.3) { floor += rms; floorFrames++; return; } // primeiros 0,3 s: ruído de fundo
+      const thr = Math.max(0.02, (floor / Math.max(1, floorFrames)) * 3);
+      if (rms > thr) { spoke += dt; silence = 0; } else if (spoke > 0) silence += dt;
+      if (spoke >= 0.15 && silence >= SILENCE_TO_STOP) this.finishedSpeaking.set(true);
     };
     this.source.connect(this.processor);
     this.processor.connect(this.ctx.destination); // necessário para o processador correr (sai silêncio)
@@ -97,6 +115,7 @@ export class Recorder {
     this.processor = this.source = this.stream = this.ctx = undefined;
     this.chunks = [];
     this.recording.set(false);
+    this.finishedSpeaking.set(false);
     this.levels.set(new Array(BARS).fill(0));
   }
 }

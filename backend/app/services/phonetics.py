@@ -67,9 +67,18 @@ class SoundResult:
     match: bool
 
 
-def compare(expected_ipa: str, recognised_ipa: str) -> tuple[list[SoundResult], int]:
+def compare(
+    expected_ipa: str, recognised_ipa: str, expected_ok: list[bool | None] | None = None,
+) -> tuple[list[SoundResult], int, list[str]]:
     """Alinha os sons esperados com os reconhecidos (distância de edição) e devolve
-    o resultado por som esperado e a pontuação (0–100 = % de sons certos)."""
+    o resultado por som esperado, a pontuação (0–100) e os sons ditos a mais.
+
+    Os sons a mais também contam como erro: num exercício de dizer só "a", dizer
+    "pá" não está certo, mesmo que o "a" lá esteja.
+
+    expected_ok (opcional, vem do motor): para cada som esperado, se o motor o
+    encontrou no áudio. Um som encontrado conta como certo mesmo que a transcrição
+    o tenha escrito de outra forma."""
     exp = tokenize(expected_ipa)
     rec = tokenize(recognised_ipa)
     e_n = [normalize(t) for t in exp]
@@ -89,6 +98,7 @@ def compare(expected_ipa: str, recognised_ipa: str) -> tuple[list[SoundResult], 
 
     # Recuar no caminho para saber o que aconteceu a cada som esperado
     results: list[SoundResult] = []
+    extras: list[str] = []
     i, j = n, m
     while i > 0:
         if j > 0 and cost[i][j] == cost[i - 1][j - 1] + (0 if e_n[i - 1] == r_n[j - 1] else 1):
@@ -98,9 +108,19 @@ def compare(expected_ipa: str, recognised_ipa: str) -> tuple[list[SoundResult], 
             results.append(SoundResult(exp[i - 1], None, False))  # som em falta
             i -= 1
         else:
-            j -= 1  # som a mais: não conta para a pontuação
+            extras.append(rec[j - 1])  # som a mais
+            j -= 1
+    extras.extend(reversed(rec[:j]))  # sons a mais antes do primeiro som esperado
     results.reverse()
+    extras.reverse()
+
+    if expected_ok is not None and len(expected_ok) == len(results):
+        results = [
+            SoundResult(r.expected, r.expected, True) if ok and not r.match else r
+            for r, ok in zip(results, expected_ok)
+        ]
 
     matches = sum(r.match for r in results)
-    score = round(100 * matches / len(results)) if results else 0
-    return results, score
+    total = len(results) + len(extras)
+    score = round(100 * matches / total) if total else 0
+    return results, score, extras

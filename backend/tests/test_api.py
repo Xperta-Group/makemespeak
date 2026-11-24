@@ -266,6 +266,11 @@ def test_streak(client):
     prog = client.get("/api/progress", headers=h).json()
     assert prog["streak"] == 1  # treinou hoje
     assert prog["today_attempts"] == 1 and prog["days"][-1]["attempts"] == 1
+    assert prog["today_completed"] == 1 and prog["days"][-1]["completed"] == 1
+    attempt(client, h, item_id, "a")      # o mesmo exercício outra vez não conta a dobrar
+    attempt(client, h, item_id, "ɔ")      # errado não conta
+    prog = client.get("/api/progress", headers=h).json()
+    assert prog["today_attempts"] == 3 and prog["today_completed"] == 1
 
     def set_days(days_ago: list[int]) -> int:
         """Põe as tentativas do aluno nos dias indicados (0 = hoje) e devolve a chama."""

@@ -48,14 +48,14 @@ const WEEKDAY_FULL = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta
               <div class="goal-title">A minha semana</div>
               <div class="muted" [class.done-text]="goalDone()">
                 @if (goalDone()) { Boa! Objetivo de hoje cumprido }
-                @else { Hoje: {{ todayCount() }} de {{ goal }} exercícios }
+                @else { Hoje: {{ todayCount() }} de {{ goal }} exercícios completos }
               </div>
             </div>
           </div>
           <div class="week" role="list" aria-label="Esta semana, de segunda a domingo">
             @for (d of week(); track d.date) {
               <div class="day" role="listitem" [class.on]="d.trained" [class.is-today]="d.today" [class.future]="d.future"
-                   [attr.aria-label]="d.full + (d.future ? '' : d.trained ? ': treinaste' : ': não treinaste')">
+                   [attr.aria-label]="d.full + (d.future ? '' : d.trained ? ': objetivo cumprido' : ': objetivo por cumprir')">
                 <span class="dot">@if (d.trained) { <mms-icon name="check" [size]="14" [stroke]="3" /> }</span>
                 <span class="letter">{{ d.letter }}</span>
               </div>
@@ -160,7 +160,8 @@ export class HomePage {
 
   protected readonly goal = DAILY_GOAL;
   protected readonly ringLength = 2 * Math.PI * 27;
-  protected readonly todayCount = computed(() => this.stats()?.today_attempts ?? 0);
+  /** Só contam exercícios completos (pronúncia certa), cada um uma vez por dia. */
+  protected readonly todayCount = computed(() => this.stats()?.today_completed ?? 0);
   protected readonly goalRatio = computed(() => Math.min(1, this.todayCount() / DAILY_GOAL));
   protected readonly goalDone = computed(() => this.todayCount() >= DAILY_GOAL);
 
@@ -168,7 +169,7 @@ export class HomePage {
   protected readonly week = computed(() => {
     const days = this.stats()?.days ?? [];
     if (!days.length) return [];
-    const count = new Map(days.map((d) => [d.date, d.attempts]));
+    const count = new Map(days.map((d) => [d.date, d.completed]));
     const [y, m, d] = days[days.length - 1].date.split('-').map(Number); // hoje (dia do servidor)
     const today = new Date(Date.UTC(y, m - 1, d));
     const monday = new Date(today);
@@ -180,7 +181,8 @@ export class HomePage {
       const wd = day.getUTCDay();
       return {
         date: iso, letter: WEEKDAY[wd], full: WEEKDAY_FULL[wd],
-        trained: (count.get(iso) ?? 0) > 0, today: day.getTime() === today.getTime(), future: day > today,
+        // o visto só aparece nos dias em que o objetivo foi cumprido
+        trained: (count.get(iso) ?? 0) >= DAILY_GOAL, today: day.getTime() === today.getTime(), future: day > today,
       };
     });
   });

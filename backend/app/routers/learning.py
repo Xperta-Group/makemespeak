@@ -181,16 +181,19 @@ def learner_stats(db: Session, learner: Learner) -> dict:
     # Precisão média por dia, nos últimos 7 dias (FR-11)
     today = datetime.now(timezone.utc).date()
     by_day: dict = defaultdict(list)
+    passed_by_day: dict = defaultdict(set)  # exercícios diferentes acertados (nota ≥ PASS_MARK) em cada dia
     for a in attempts:
         d = a.attempted_at.date() if a.attempted_at else today
         if (today - d).days < 7:
             by_day[d].append(a.score)
+            if a.score >= PASS_MARK:
+                passed_by_day[d].add(a.contentitem_id)
     days = []
     for back in range(6, -1, -1):
         d = today - timedelta(days=back)
         vals = by_day.get(d)
         days.append({"date": d.isoformat(), "accuracy": round(sum(vals) / len(vals)) if vals else None,
-                     "attempts": len(vals) if vals else 0})
+                     "attempts": len(vals) if vals else 0, "completed": len(passed_by_day.get(d, ()))})
     recent7 = [s for v in by_day.values() for s in v]
 
     # Dias seguidos a treinar (conta até hoje, ou até ontem se hoje ainda não treinou)
@@ -228,7 +231,8 @@ def learner_stats(db: Session, learner: Learner) -> dict:
     return {
         "total_attempts": len(attempts),
         "streak": streak,
-        "today_attempts": len(by_day.get(today, [])),  # para o objetivo do dia na página inicial
+        "today_attempts": len(by_day.get(today, [])),
+        "today_completed": len(passed_by_day.get(today, ())),  # objetivo do dia: exercícios acertados hoje
         "average": round(sum(a.score for a in attempts) / len(attempts)) if attempts else None,
         "accuracy_7d": round(sum(recent7) / len(recent7)) if recent7 else None,
         "days": days,

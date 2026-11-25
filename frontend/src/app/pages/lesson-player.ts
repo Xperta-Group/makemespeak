@@ -12,6 +12,9 @@ type Step = { kind: 'learn'; symbol: string } | { kind: 'practice'; item: Item }
  * exemplo e posição da boca) e depois pratica-se. No fim a lição é fechada
  * na API, que desbloqueia a seguinte.
  */
+/** Sons ensinados pela primeira vez na unidade 3 (não se conseguem dizer sozinhos). */
+const LATE_SOUNDS = new Set(['ɐ', 'ɨ']);
+
 @Component({
   selector: 'mms-lesson-player',
   imports: [Exercise, LearnCard, Icon],
@@ -114,8 +117,10 @@ export class LessonPlayerPage {
       const steps: Step[] = [];
       const taught = new Set<string>();
       for (const item of l.items) {
-        // Unidades 1 e 2 (vogais e consoantes): apresentar cada som novo antes de o praticar
-        if (l.unit.level <= 2 && !l.is_test && item.target_symbol && !taught.has(item.target_symbol)) {
+        // Apresentar cada som novo antes de o praticar: nas unidades 1 e 2 (vogais e consoantes)
+        // e nas vogais reduzidas (ɐ, ɨ), que só aparecem na unidade 3 porque vivem dentro de palavras
+        const newSound = l.unit.level <= 2 || LATE_SOUNDS.has(item.target_symbol ?? '');
+        if (newSound && !l.is_test && item.target_symbol && !taught.has(item.target_symbol)) {
           taught.add(item.target_symbol);
           steps.push({ kind: 'learn', symbol: item.target_symbol });
         }

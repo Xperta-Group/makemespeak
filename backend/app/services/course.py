@@ -1,12 +1,11 @@
 """
 Percurso comum a todos os aprendizes (português europeu).
 
-  Unidade 1 · Vogais      → só os sons das vogais, um de cada vez (á, é, ó, ê, ô, i, u, nasais…);
-                            as vogais reduzidas (ɐ, ɨ) treinam-se em palavras curtas, porque
-                            só existem em sílabas fracas
+  Unidade 1 · Vogais      → só os sons das vogais, um de cada vez (á, é, ó, ê, ô, i, u, nasais…)
   Unidade 2 · Consoantes  → só os sons das consoantes, cada um junto ao "a" (pa, ba, cha, nha…)
                             porque muitas consoantes (p, t, k…) não se conseguem dizer sozinhas
-  Unidade 3 · Palavras    → primeiro palavras com os sons treinados e os pares difíceis
+  Unidade 3 · Palavras    → primeiro palavras com os sons treinados, as vogais reduzidas
+                            (ɐ, ɨ, que só existem dentro de palavras) e os pares difíceis
                             (caro/carro…), depois palavras do dia a dia
   Unidade 4 · Frases      → frases curtas e trava-línguas
 
@@ -28,12 +27,6 @@ COURSE = [
             ("Vogais fechadas", [
                 ("ê", "/e/", "e", 1), ("ô", "/o/", "o", 1), ("i", "/i/", "i", 1), ("u", "/u/", "u", 1),
             ]),
-            # O ɐ e o ɨ só existem em sílabas fracas (não se conseguem dizer bem sozinhos),
-            # por isso treinam-se dentro de palavras curtas, no fim da palavra.
-            ("Vogais reduzidas", [
-                ("casa", "/ˈkazɐ/", "ɐ", 1), ("mesa", "/ˈmezɐ/", "ɐ", 1),
-                ("pente", "/ˈpẽtɨ/", "ɨ", 2), ("sede", "/ˈsedɨ/", "ɨ", 2),
-            ]),
             ("Vogais nasais", [
                 ("ã", "/ɐ̃/", "ɐ̃", 1), ("ẽ", "/ẽ/", "ẽ", 2), ("ĩ", "/ĩ/", "ĩ", 1),
                 ("õ", "/õ/", "õ", 1), ("ũ", "/ũ/", "ũ", 1),
@@ -44,7 +37,7 @@ COURSE = [
         ],
         "test": [
             ("á", "/a/", "a", 1), ("é", "/ɛ/", "ɛ", 1), ("ô", "/o/", "o", 1), ("i", "/i/", "i", 1),
-            ("u", "/u/", "u", 1), ("casa", "/ˈkazɐ/", "ɐ", 1), ("ã", "/ɐ̃/", "ɐ̃", 1), ("õ", "/õ/", "õ", 1),
+            ("u", "/u/", "u", 1), ("ó", "/ɔ/", "ɔ", 1), ("ã", "/ɐ̃/", "ɐ̃", 1), ("õ", "/õ/", "õ", 1),
             ("ai", "/aj/", "j", 1),
         ],
     },
@@ -83,6 +76,12 @@ COURSE = [
             ("Palavras com vogais", [
                 ("pá", "/ˈpa/", "a", 1), ("pé", "/ˈpɛ/", "ɛ", 1), ("avó", "/ɐˈvɔ/", "ɔ", 1),
                 ("ovo", "/ˈovu/", "o", 1), ("uva", "/ˈuvɐ/", "u", 1), ("lã", "/ˈlɐ̃/", "ɐ̃", 1),
+            ]),
+            # O ɐ e o ɨ só existem em sílabas fracas e não se conseguem dizer sozinhos
+            # (o reconhecedor também não os distingue isolados), por isso ficam nas palavras.
+            ("Vogais reduzidas", [
+                ("casa", "/ˈkazɐ/", "ɐ", 1), ("mesa", "/ˈmezɐ/", "ɐ", 1),
+                ("pente", "/ˈpẽtɨ/", "ɨ", 2), ("sede", "/ˈsedɨ/", "ɨ", 2),
             ]),
             ("Palavras com consoantes", [
                 ("pato", "/ˈpatu/", "p", 1), ("gato", "/ˈɡatu/", "ɡ", 1), ("faca", "/ˈfakɐ/", "f", 1),

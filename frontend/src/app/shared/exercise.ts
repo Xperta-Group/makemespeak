@@ -82,8 +82,7 @@ export const PASS_SCORE = 80;
 
             @if (allowRetry() && !passed()) {
               <p class="must-retry" role="status">
-                Ainda não está certo. Vê a dica, ouve outra vez e tenta de novo:
-                precisas de pelo menos {{ passScore }}% para continuar.
+                Ainda não está certo. Vê a dica, ouve outra vez e tenta de novo.
               </p>
             }
 

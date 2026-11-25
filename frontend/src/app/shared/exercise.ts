@@ -45,11 +45,11 @@ export const PASS_SCORE = 80;
                 <span class="chip ipa">{{ s.expected }}</span>
               }
             </div>
-            <div class="label">Disseste</div>
+            <div class="label">{{ graded() ? 'Como soou' : 'Disseste' }}</div>
             <div class="sounds">
               @for (s of r.sounds; track $index) {
                 <span class="chip ipa" [class.ok]="s.match" [class.bad]="!s.match">
-                  {{ s.recognised ?? '–' }}
+                  @if (s.accuracy != null) { {{ s.accuracy }}% } @else { {{ s.recognised ?? '–' }} }
                   <mms-icon class="mark" [name]="s.match ? 'check' : 'x'" [size]="11" [stroke]="3.5" />
                 </span>
               }
@@ -77,6 +77,9 @@ export const PASS_SCORE = 80;
                   <mms-icon name="x" [size]="14" [stroke]="3" />
                   <span class="ipa">/{{ h.expected }}/</span>
                   @if (h.recognised) { <span class="muted">— disseste <span class="ipa">/{{ h.recognised }}/</span></span> }
+                  @else if (h.accuracy != null) {
+                    <span class="muted">— {{ h.accuracy < 20 ? 'quase não se ouviu' : 'ainda não soou bem' }} ({{ h.accuracy }}%)</span>
+                  }
                   @else { <span class="muted">— não se ouviu</span> }
                 </div>
                 @if (h.info) {
@@ -233,6 +236,8 @@ export class Exercise implements OnDestroy {
   protected readonly passScore = PASS_SCORE;
   /** A pronúncia conta como certa a partir de PASS_SCORE (a mesma nota que passa as lições). */
   protected readonly passed = computed(() => (this.result()?.score ?? 0) >= PASS_SCORE);
+  /** O motor deu uma nota por som (Azure) em vez de dizer que som ouviu (wav2vec2). */
+  protected readonly graded = computed(() => this.result()?.sounds.some((s) => s.accuracy != null) ?? false);
   protected readonly correct = computed(() => this.result()?.sounds.filter((s) => s.match).length ?? 0);
   protected readonly timeLabel = computed(() => {
     const t = this.elapsed();

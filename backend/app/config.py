@@ -11,8 +11,18 @@ class Settings(BaseSettings):
     # Em desenvolvimento, aceitar também a app aberta no telemóvel pela rede local (192.168.x.x / 10.x.x.x)
     cors_origin_regex: str = r"https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?"
 
-    assessment_engine: str = "wav2vec2"
+    # Motor de avaliação: "azure" (Azure Speech) ou "wav2vec2" (modelo local)
+    assessment_engine: str = "azure"
     wav2vec2_model: str = "facebook/wav2vec2-xlsr-53-espeak-cv-ft"
+
+    # Azure Speech: avaliação de pronúncia e voz de referência
+    azure_speech_key: str = ""
+    azure_speech_region: str = ""  # ex.: westeurope
+    azure_speech_language: str = "pt-PT"
+    azure_speech_voice: str = "pt-PT-RaquelNeural"
+    azure_match_threshold: int = 60  # nota mínima (0–100) para um som contar como certo
+
+    tts_cache_dir: str = "tts_cache"
 
     admin_email: str = "admin@makemespeak.pt"
     admin_password: str = "admin123"

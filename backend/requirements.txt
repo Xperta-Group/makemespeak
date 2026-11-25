@@ -5,7 +5,9 @@ pydantic-settings>=2.4
 python-multipart>=0.0.9
 pyjwt>=2.8
 numpy>=1.26
-# Audio de referencia (voz portuguesa), ver app/routers/tts.py
+# Pedidos ao Azure Speech (avaliacao e voz de referencia)
+httpx>=0.27
+# Voz de referencia sem chave do Azure (so para desenvolver), ver app/routers/tts.py
 edge-tts>=7.0
-# PostgreSQL (opcional; por omissao usa-se SQLite)
+# PostgreSQL
 psycopg[binary]>=3.2

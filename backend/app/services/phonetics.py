@@ -63,8 +63,14 @@ def normalize(token: str) -> str:
 @dataclass
 class SoundResult:
     expected: str
-    recognised: str | None  # None = o som não foi dito
+    recognised: str | None  # None = o som não foi dito (ou o motor não diz o que ouviu)
     match: bool
+    accuracy: int | None = None  # 0–100, só nos motores que dão nota por som (Azure)
+
+
+def score_of(results: list[SoundResult]) -> int:
+    """Pontuação 0–100 = % de sons esperados que ficaram certos."""
+    return round(100 * sum(r.match for r in results) / len(results)) if results else 0
 
 
 def compare(expected_ipa: str, recognised_ipa: str) -> tuple[list[SoundResult], int]:
@@ -100,7 +106,4 @@ def compare(expected_ipa: str, recognised_ipa: str) -> tuple[list[SoundResult], 
         else:
             j -= 1  # som a mais: não conta para a pontuação
     results.reverse()
-
-    matches = sum(r.match for r in results)
-    score = round(100 * matches / len(results)) if results else 0
-    return results, score
+    return results, score_of(results)

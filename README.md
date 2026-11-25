@@ -6,8 +6,10 @@ App de treino de pronúncia em português, ao estilo do Duolingo, com o Alfabeto
 |---|---|---|
 | Frontend | Angular 20 + TypeScript | `frontend/` |
 | API | Python + FastAPI + SQLAlchemy | `backend/` |
-| Base de dados | SQLite em desenvolvimento, PostgreSQL em produção | `backend/makemespeak.db` / `docker-compose.yml` |
-| Avaliação da pronúncia | wav2vec 2.0 (reconhecimento de fonemas em IPA) | `backend/app/services/assessment.py` |
+| Base de dados | PostgreSQL 16 (no Docker) | `docker-compose.yml` |
+| Avaliação da pronúncia | Azure Speech (avaliação de pronúncia), ou wav2vec 2.0 local como alternativa | `backend/app/services/assessment.py` |
+| Voz de referência | Azure Speech, voz `pt-PT-RaquelNeural` | `backend/app/routers/tts.py` |
+| Instalação | Docker Compose: PostgreSQL + API + nginx a servir a app | `docker-compose.yml` |
 
 ## Como funciona
 
@@ -17,8 +19,9 @@ App de treino de pronúncia em português, ao estilo do Duolingo, com o Alfabeto
   - Quem passa no teste logo à partida **salta a unidade** (ata 3).
 - **Unidade 1:** cada som novo aparece primeiro num cartão com o símbolo, a palavra-exemplo, a explicação e o **diagrama da boca**, e depois pratica-se.
 - **Exercício:** toca-se em gravar, diz-se a palavra e toca-se em parar (sem limite de tempo).
-  - O áudio é convertido no dispositivo para WAV a 16 kHz, avaliado no servidor e **descartado**: nunca é guardado (SRS).
-  - O resultado mostra som a som o que era esperado e o que foi dito, com dicas e o diagrama da boca do som errado.
+  - O áudio é convertido no dispositivo para WAV a 16 kHz, enviado ao Azure Speech para ser avaliado e **descartado**: nunca é guardado (SRS).
+  - O resultado mostra som a som a nota que o Azure deu (um som conta como certo a partir de 60%, `AZURE_MATCH_THRESHOLD`), com dicas e o diagrama da boca do som errado.
+  - Com o motor wav2vec2, em vez da nota, aparece o som que foi dito (ex.: esperado /ʃ/, disseste /s/). Em português de Portugal, o Azure não diz que som ouviu.
   - Se algo falhar (ruído, sem voz, microfone), o ecrã diz a causa e como resolver (ata 4).
 - **Tutor** (modo da app — ata 4): partilha o seu código, aprova os pedidos dos alunos, vê o progresso deles, atribui exercícios específicos (ata 2) e pode desbloquear a unidade seguinte (ata 2).
 - **Administrador:** mantém o catálogo (texto, IPA, tipo, lição, dificuldade — SRS FR-14).
@@ -26,31 +29,55 @@ App de treino de pronúncia em português, ao estilo do Duolingo, com o Alfabeto
 
 ## Pré-requisitos
 
-- Node.js 20 ou superior
-- Python 3.11 ou superior
-- (Opcional) Docker Desktop, só se quiserem usar PostgreSQL
+- Docker Desktop
+- Uma chave do **Azure Speech**: no portal do Azure, cria um recurso "Speech" e copia a chave e a região em "Keys and Endpoint". O escalão gratuito (F0) chega para testar.
+- Só para programar fora do Docker: Node.js 20+ e Python 3.11+
 
-## Como correr (Windows, no terminal do VS Code)
+## Configuração
 
-**1. API** (num terminal)
+```
+copy backend\.env.example backend\.env
+```
+
+No `backend/.env`, preencham `AZURE_SPEECH_KEY` e `AZURE_SPEECH_REGION` e mudem `JWT_SECRET` e `ADMIN_PASSWORD`.
+O `.env` não vai para o Git.
+
+- Sem chave do Azure, a app funciona, mas ao gravar aparece "O avaliador de pronúncia não está a funcionar". A voz de referência passa a usar o edge-tts, que só serve para desenvolver.
+- Para usar o motor local em vez do Azure: `ASSESSMENT_ENGINE=wav2vec2` (ver mais abaixo).
+
+## Como correr com Docker (app completa)
+
+```
+docker compose up -d --build
+```
+
+- A app abre em http://localhost:8080 (o nginx serve o Angular e passa `/api` para a API).
+- A API e a documentação também ficam em http://localhost:8000/docs.
+- Na primeira vez, as tabelas e o percurso são criados sozinhos no PostgreSQL.
+- Para parar: `docker compose down`. Os dados ficam guardados no volume `pgdata`. Para apagar tudo e começar do zero: `docker compose down -v`.
+- Depois de mudar código: `docker compose up -d --build` outra vez.
+
+**Conta de administrador:** `admin@makemespeak.pt` / `admin123` (ou o que estiver no `.env`).
+
+## Como correr para programar (com recarregamento automático)
+
+Aqui o Docker só corre a base de dados, e a API e o frontend correm no computador:
+
+```
+docker compose up -d db
+```
+
+**API** (num terminal)
 
 ```
 cd backend
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-pip install -r requirements-engine.txt
-copy .env.example .env
 uvicorn app.main:app --reload --host 0.0.0.0
 ```
 
-- O `requirements-engine.txt` instala o motor de avaliação (PyTorch + transformers, ~1 GB).
-- Na **primeira avaliação**, o modelo (~1,2 GB) é descarregado automaticamente. Essa avaliação demora alguns minutos; as seguintes demoram 1–2 segundos.
-- Sem o motor instalado, a app funciona toda, mas ao gravar aparece "O avaliador de pronúncia não está a funcionar".
-- A base de dados (`makemespeak.db`) e o percurso são criados sozinhos no primeiro arranque.
-- Documentação da API: http://localhost:8000/docs
-
-**2. Frontend** (noutro terminal)
+**Frontend** (noutro terminal)
 
 ```
 cd frontend
@@ -58,11 +85,17 @@ npm install
 npm start
 ```
 
-A app abre em http://localhost:4200.
+A app abre em http://localhost:4200. O `iniciar.bat` arranca estes dois de uma vez.
 
-**Conta de administrador:** `admin@makemespeak.pt` / `admin123`. Mudem-na no `.env` antes de mostrar a app a alguém.
+**Testes da API:** na pasta `backend`, `pip install pytest` e depois `python -m pytest`. Os testes usam um SQLite temporário e um motor falso, por isso não precisam do Docker nem do Azure.
 
-**Testes da API:** na pasta `backend`, `python -m pytest`.
+## Motor local wav2vec2 (alternativa ao Azure)
+
+Não tem custos, não envia áudio para fora e diz que som foi dito, mas é pesado:
+
+- Sem Docker: `pip install -r requirements-engine.txt` e `ASSESSMENT_ENGINE=wav2vec2` no `.env`.
+- Com Docker: `ASSESSMENT_ENGINE=wav2vec2` no `.env` e `docker compose build --build-arg WITH_WAV2VEC2=true api`.
+- Na primeira avaliação descarrega o modelo (~1,2 GB), o que demora alguns minutos. No Docker, o modelo fica guardado no volume `apidata`.
 
 ## Experimentar no telemóvel
 

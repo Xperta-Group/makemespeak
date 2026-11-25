@@ -16,6 +16,14 @@ if not exist "frontend\node_modules" (
   popd
 )
 
+echo A arrancar a base de dados (PostgreSQL no Docker)...
+docker compose up -d db
+if errorlevel 1 (
+  echo Nao foi possivel arrancar o PostgreSQL. Abre o Docker Desktop e tenta de novo.
+  pause
+  exit /b 1
+)
+
 start "MakeMeSpeak - API" cmd /k "cd backend && call .venv\Scripts\activate.bat && uvicorn app.main:app --reload --host 0.0.0.0"
 start "MakeMeSpeak - App" cmd /k "cd frontend && npm start"
 

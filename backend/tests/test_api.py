@@ -14,14 +14,16 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.main import app  # noqa: E402
 from app.services import assessment  # noqa: E402
+from app.services.phonetics import compare  # noqa: E402
 
 
 class FakeEngine:
     name = "fake"
     next_ipa = ""
 
-    def recognise(self, samples):
-        return FakeEngine.next_ipa
+    def assess(self, samples, text, expected_ipa):
+        sounds, score = compare(expected_ipa, FakeEngine.next_ipa)
+        return assessment.Assessment(FakeEngine.next_ipa, sounds, score)
 
 
 def make_wav(kind: str = "speech") -> bytes:
@@ -123,7 +125,7 @@ def test_path_and_lesson_flow(client):
     r = attempt(client, h, item["contentitem_id"], "ɐ")
     assert r.status_code == 200
     body = r.json()
-    assert body["score"] == 0 and body["sounds"][0] == {"expected": "a", "recognised": "ɐ", "match": False}
+    assert body["score"] == 0 and body["sounds"][0] == {"expected": "a", "recognised": "ɐ", "match": False, "accuracy": None}
     for it in lesson["items"]:
         assert attempt(client, h, it["contentitem_id"], " ".join(it["sounds"])).json()["score"] == 100
 

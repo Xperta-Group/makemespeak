@@ -4,7 +4,7 @@
  */
 export type AssessmentErrorCode =
   | 'TOO_NOISY' | 'NO_SPEECH' | 'MIC_PERMISSION' | 'NO_MIC_SUPPORT' | 'BAD_AUDIO'
-  | 'ENGINE_UNAVAILABLE' | 'NETWORK' | 'UNKNOWN';
+  | 'TOO_LONG' | 'ENGINE_UNAVAILABLE' | 'NETWORK' | 'UNKNOWN';
 
 export interface AssessmentErrorInfo { title: string; fix: string }
 
@@ -29,9 +29,13 @@ export const ASSESSMENT_ERRORS: Record<AssessmentErrorCode, AssessmentErrorInfo>
     title: 'A gravação chegou estragada.',
     fix: 'Tenta gravar outra vez. Se continuar, fecha e volta a abrir a app.',
   },
+  TOO_LONG: {
+    title: 'A gravação ficou demasiado longa.',
+    fix: 'Toca em gravar, diz só a palavra ou a frase e toca logo em parar (no máximo 1 minuto).',
+  },
   ENGINE_UNAVAILABLE: {
     title: 'O avaliador de pronúncia não está a funcionar.',
-    fix: 'O servidor precisa do motor de avaliação instalado (requirements-engine.txt). Avisa quem gere a app.',
+    fix: 'O servidor não consegue usar o motor de avaliação (Azure Speech ou wav2vec2). Avisa quem gere a app.',
   },
   NETWORK: {
     title: 'Não foi possível contactar o servidor.',

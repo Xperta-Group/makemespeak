@@ -136,7 +136,8 @@ export interface LessonDetail {
   items: Item[];
 }
 
-export interface SoundResult { expected: string; recognised: string | null; match: boolean }
+/** recognised: som ouvido (wav2vec2). accuracy: nota 0–100 do som (Azure, que não diz o que ouviu). */
+export interface SoundResult { expected: string; recognised: string | null; match: boolean; accuracy?: number | null }
 
 export interface AttemptResult {
   attempt_id: number;

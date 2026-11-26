@@ -7,11 +7,16 @@ referência, por isso pode ser guardado.
 - Com AZURE_SPEECH_KEY no .env: Azure Speech (serviço oficial).
 - Sem chave: edge-tts (a mesma voz, através do serviço de leitura do Edge).
   Serve para desenvolver sem chave, mas não é para produção.
+
+Com `ipa` (ex.: ?text=é&ipa=ɛ) a voz diz esse som isolado (SSML <phoneme>), em vez de
+ler o texto: é o que a unidade 1 usa para tocar só o som, sem palavra-exemplo.
+Só funciona com Azure; o edge-tts não aceita SSML e lê apenas o texto.
 """
 import hashlib
+import unicodedata
 import logging
 from pathlib import Path
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape, quoteattr
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
@@ -27,16 +32,21 @@ if not CACHE.is_absolute():
 
 
 @router.get("/tts")
-async def tts(text: str = Query(min_length=1, max_length=200), slow: bool = False):
+async def tts(
+    text: str = Query(min_length=1, max_length=200),
+    slow: bool = False,
+    ipa: str | None = Query(default=None, max_length=20),
+):
     text = text.strip()
+    ipa = _clean_ipa(ipa)
     voice = settings.azure_speech_voice
     rate = "-30%" if slow else "-5%"
-    key = hashlib.sha1(f"{voice}|{rate}|{text}".encode()).hexdigest()
+    key = hashlib.sha1(f"{voice}|{rate}|{text}|{ipa or ''}".encode()).hexdigest()
     path = CACHE / f"{key}.mp3"
     if not path.exists():
         try:
             if settings.azure_speech_key and settings.azure_speech_region:
-                audio = await _azure(text, voice, rate)
+                audio = await _azure(text, voice, rate, ipa)
             else:
                 audio = await _edge(text, voice, rate)
         except HTTPException:
@@ -51,13 +61,27 @@ async def tts(text: str = Query(min_length=1, max_length=200), slow: bool = Fals
     return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=604800"})
 
 
-async def _azure(text: str, voice: str, rate: str) -> bytes:
+def _clean_ipa(ipa: str | None) -> str | None:
+    """Prepara o IPA para o <phoneme> da Azure:
+    - NFD, porque só aceita o til combinante (ẽ → e + ◌̃), não as letras pré-compostas;
+    - marca de tónica, porque sem ela alguns sons sozinhos saem em silêncio ou dão erro (ex.: /õ/);
+      exceto o e mudo /ɨ/, que nunca é tónico e com a marca sai em silêncio."""
+    ipa = unicodedata.normalize("NFD", (ipa or "").strip().strip("/"))
+    if not ipa:
+        return None
+    return ipa if "ˈ" in ipa or ipa == "ɨ" else "ˈ" + ipa
+
+
+async def _azure(text: str, voice: str, rate: str, ipa: str | None = None) -> bytes:
     import httpx
 
     lang = settings.azure_speech_language
+    body = escape(text)
+    if ipa:
+        body = f"<phoneme alphabet='ipa' ph={quoteattr(ipa)}>{body}</phoneme>"
     ssml = (
         f"<speak version='1.0' xml:lang='{lang}'><voice name='{voice}'>"
-        f"<prosody rate='{rate}'>{escape(text)}</prosody></voice></speak>"
+        f"<prosody rate='{rate}'>{body}</prosody></voice></speak>"
     )
     async with httpx.AsyncClient(timeout=20) as client:
         r = await client.post(

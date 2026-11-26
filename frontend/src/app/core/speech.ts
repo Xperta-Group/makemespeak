@@ -9,6 +9,7 @@ import { SoundInfo } from './phonetics';
  * - Sons isolados (/ʃ/, /ʁ/…): uma voz sintética só lê texto e não consegue dizer
  *   um som sozinho, por isso usam-se gravações curtas em public/sons/<slug>.mp3
  *   (ver public/sons/LEIA-ME.txt). Sem gravação, toca só a palavra-exemplo.
+ *   Na unidade 1 (speakSoundOnly) nunca há palavra: sem gravação, a voz diz o IPA.
  */
 let current: HTMLAudioElement | null = null;
 let token = 0; // cancela sequências antigas quando se carrega noutro botão
@@ -33,6 +34,20 @@ export async function speakSound(sound: SoundInfo): Promise<void> {
   if (played) await pause(450);
   if (my !== token) return;
   await playText(sound.example, true, my).catch(() => undefined);
+}
+
+/**
+ * Toca só o som, sem palavra-exemplo (unidade 1): a gravação isolada, se existir;
+ * senão a voz da API a dizer o IPA (SSML <phoneme>). Não usa a voz do dispositivo,
+ * porque esta leria a letra ("â") em vez do som.
+ */
+export async function speakSoundOnly(text: string, ipa: string, sound?: SoundInfo): Promise<void> {
+  const my = ++token;
+  stopAll();
+  if (sound && (await playUrl(`/sons/${sound.slug}.mp3`, my).then(() => true, () => false))) return;
+  if (my !== token) return;
+  const url = `${API_URL}/tts?text=${encodeURIComponent(text)}&ipa=${encodeURIComponent(ipa)}&slow=true`;
+  await playUrl(url, my).catch(() => undefined);
 }
 
 function playText(text: string, slow: boolean, my: number): Promise<void> {

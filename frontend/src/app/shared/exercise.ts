@@ -5,7 +5,7 @@ import { API_URL, AttemptResult, Item } from '../core/api';
 import { errorInfo } from '../core/assessment-errors';
 import { soundInfo } from '../core/phonetics';
 import { Recorder, RecorderError } from '../core/recorder';
-import { canSpeak, speak, speakSound } from '../core/speech';
+import { canSpeak, speak, speakSoundOnly } from '../core/speech';
 import { Icon } from './icon';
 import { Mouth } from './mouth';
 
@@ -66,8 +66,7 @@ export const PASS_SCORE = 80;
 
             @if (allowRetry() && !passed()) {
               <p class="must-retry" role="status">
-                Ainda não está certo. Vê a dica, ouve outra vez e tenta de novo:
-                precisas de pelo menos {{ passScore }}% para continuar.
+                Ainda não está certo. Vê a dica, ouve outra vez e tenta de novo.
               </p>
             }
 
@@ -273,10 +272,9 @@ export class Exercise implements OnDestroy {
   }
 
   protected listen(): void {
-    // Vogal sozinha: toca o som e a palavra-exemplo (a voz sintética lê mal "â" ou "ẽ" sozinhos)
+    // Unidade 1: só o som, sem palavra-exemplo (a voz sintética lê mal "â" ou "ẽ" como texto)
     const it = this.item();
-    const sound = it.learning_level === 1 ? soundInfo(it.target_symbol) : undefined;
-    if (sound) speakSound(sound);
+    if (it.learning_level === 1) speakSoundOnly(it.text, it.expected_ipa, soundInfo(it.target_symbol));
     else speak(it.text);
   }
 

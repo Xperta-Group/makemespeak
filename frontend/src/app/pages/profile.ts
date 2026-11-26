@@ -36,7 +36,7 @@ import { Icon } from '../shared/icon';
         <h2 class="section-title">Conta</h2>
         @if (mode() === 'learner') {
           <a class="row-card" routerLink="/associar-tutor">
-            <div class="grow title">O meu tutor</div><mms-icon name="chevron-right" [size]="18" />
+            <div class="grow title">Os meus tutores</div><mms-icon name="chevron-right" [size]="18" />
           </a>
         }
         @if (m.is_admin) {

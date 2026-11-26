@@ -17,6 +17,7 @@ from ..services import assessment
 from ..services.course import PASS_MARK
 from ..services.phonetics import tokenize
 from ..services.progress import build_path, item_unlocked, lesson_unlocked, passed_items
+from ..services.rules import RECORDING_TOLERANCE_SECONDS, max_recording_seconds
 
 router = APIRouter(prefix="/api", tags=["aprendizagem"])
 
@@ -34,6 +35,7 @@ def item_dict(item: ContentItem) -> dict:
         "difficulty": item.difficulty_level,
         "learning_level": item.learning_level,
         "lesson_id": item.lesson_id,
+        "max_seconds": max_recording_seconds(item.item_text, item.content_type),  # FR-03
     }
 
 
@@ -87,6 +89,11 @@ async def create_attempt(
     try:
         samples = assessment.read_wav(data)
         del data
+        # FR-03: a app para a gravação no limite; aqui só se recusa o que passar dele (com folga)
+        limit = max_recording_seconds(item.item_text, item.content_type)
+        seconds = len(samples) / assessment.SAMPLE_RATE
+        if seconds > limit + RECORDING_TOLERANCE_SECONDS:
+            raise assessment.AssessmentError("TOO_LONG", f"gravação com {seconds:.1f} s (máx. {limit} s)")
         assessment.check_audio(samples)
         # o motor demora (modelo local ou pedido ao Azure): corre fora do ciclo de eventos
         engine = await run_in_threadpool(assessment.get_engine)

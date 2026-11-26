@@ -96,6 +96,8 @@ export interface Item {
   difficulty: number;
   learning_level: number;
   lesson_id: number | null;
+  /** FR-03: duração máxima da gravação, em segundos (a gravação para sozinha). */
+  max_seconds: number;
   lesson_title?: string | null;
   /** Só nas lições: o aprendiz já acertou este exercício. */
   done?: boolean;

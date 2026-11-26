@@ -26,11 +26,11 @@ class FakeEngine:
         return assessment.Assessment(FakeEngine.next_ipa, sounds, score)
 
 
-def make_wav(kind: str = "speech") -> bytes:
+def make_wav(kind: str = "speech", voice_seconds: float = 0.6) -> bytes:
     sr = 16000
     rng = np.random.default_rng(0)
     if kind == "speech":  # silêncio + "voz" + silêncio, como numa gravação real
-        t = np.arange(int(sr * 0.6)) / sr
+        t = np.arange(int(sr * voice_seconds)) / sr
         voice = 0.4 * np.sin(2 * np.pi * 180 * t) * np.hanning(len(t))
         quiet = 0.001 * rng.standard_normal(int(sr * 0.3))
         x = np.concatenate([quiet, voice, quiet])
@@ -63,13 +63,13 @@ def register(client, email, name="Ana"):
     return {"Authorization": f"Bearer {r.json()['token']}"}
 
 
-def attempt(client, h, item_id, ipa, kind="speech", assignment_id=None):
+def attempt(client, h, item_id, ipa, kind="speech", assignment_id=None, voice_seconds=0.6):
     FakeEngine.next_ipa = ipa
     data = {"contentitem_id": str(item_id)}
     if assignment_id:
         data["assignment_id"] = str(assignment_id)
     return client.post("/api/attempts", headers=h, data=data,
-                       files={"audio": ("a.wav", make_wav(kind), "audio/wav")})
+                       files={"audio": ("a.wav", make_wav(kind, voice_seconds), "audio/wav")})
 
 
 def test_auth(client):
@@ -182,13 +182,14 @@ def test_tutor_flow(client):
     assert me["active_mode"] == "TUTOR" and len(code) == 8
 
     # não se pode associar a si próprio
-    assert client.post("/api/me/tutor", headers=tutor_h, json={"tutor_code": code, "display_name": "Rita"}).status_code == 400
-    assert client.post("/api/me/tutor", headers=tutor_h, json={"tutor_code": "ZZZZZZZZ", "display_name": "x"}).status_code == 404
+    assert client.post("/api/me/tutors", headers=tutor_h, json={"tutor_code": code, "display_name": "Rita"}).status_code == 400
+    assert client.post("/api/me/tutors", headers=tutor_h, json={"tutor_code": "ZZZZZZZZ", "display_name": "x"}).status_code == 404
 
     kid = register(client, "joao@x.pt", "João")
-    r = client.post("/api/me/tutor", headers=kid, json={"tutor_code": code.lower(), "display_name": "Joãozinho"})
+    r = client.post("/api/me/tutors", headers=kid, json={"tutor_code": code.lower(), "display_name": "Joãozinho"})
     assert r.status_code == 200 and r.json()["status"] == "PENDING" and r.json()["tutor_name"] == "Professora Rita"
-    assert client.post("/api/me/tutor", headers=kid, json={"tutor_code": code, "display_name": "x"}).status_code == 409
+    # o mesmo tutor duas vezes não
+    assert client.post("/api/me/tutors", headers=kid, json={"tutor_code": code, "display_name": "x"}).status_code == 409
 
     dash = client.get("/api/tutor", headers=tutor_h).json()
     assert dash["pending"][0]["name"] == "Joãozinho" and dash["students"] == []
@@ -249,6 +250,70 @@ def test_admin(client):
     }).json()
     assert upd["text"] == "Escola" and upd["difficulty"] == 3
     assert client.delete(f"/api/admin/content/{new['contentitem_id']}", headers=a).json()["ok"]
+
+
+def test_admin_sentence_limit(client):
+    """FR-23: frases com mais de 12 palavras são recusadas."""
+    tok = client.post("/api/auth/login", json={"email": "admin@makemespeak.pt", "password": "admin123"}).json()["token"]
+    a = {"Authorization": f"Bearer {tok}"}
+    lesson = next(l for l in client.get("/api/admin/lessons", headers=a).json() if l["unit_level"] == 4)
+    body = {"expected_ipa": "/a/", "content_type": "SENTENCE", "lesson_id": lesson["lesson_id"], "difficulty": 3}
+    twelve = "um dois três quatro cinco seis sete oito nove dez onze doze."
+    ok = client.post("/api/admin/content", headers=a, json={**body, "text": twelve})
+    assert ok.status_code == 200
+    r = client.post("/api/admin/content", headers=a, json={**body, "text": twelve + " treze"})
+    assert r.status_code == 422 and "13 palavras" in r.json()["detail"]
+    r = client.put(f"/api/admin/content/{ok.json()['contentitem_id']}", headers=a, json={**body, "text": twelve + " treze"})
+    assert r.status_code == 422
+    # uma palavra comprida não é frase: o limite só se aplica a frases
+    assert client.post("/api/admin/content", headers=a, json={**body, "content_type": "WORD", "text": twelve + " treze"}).status_code == 200
+
+
+def test_recording_limit():
+    """FR-03: 2 s para símbolo ou letra; 1 s por letra (mín. 2, máx. 10) para palavras e frases."""
+    from app.models import ContentType as T
+    from app.services.rules import max_recording_seconds as limit
+
+    assert limit("cha", T.IPA_SYMBOL) == 2 and limit("R", T.LETTER) == 2
+    assert limit("pá", T.WORD) == 2 and limit("carro", T.WORD) == 5
+    assert limit("Bom dia", T.SENTENCE) == 6  # o espaço não conta
+    assert limit("O rato roeu a rolha", T.SENTENCE) == 10
+
+
+def test_recording_too_long(client):
+    h = register(client, "lia@x.pt")
+    lesson = client.get("/api/path", headers=h).json()["units"][0]["lessons"][0]
+    item = client.get(f"/api/lessons/{lesson['lesson_id']}", headers=h).json()["items"][0]
+    assert item["max_seconds"] == 2
+    r = attempt(client, h, item["contentitem_id"], "a", voice_seconds=3.0)  # 3,6 s > 2 s + folga
+    assert r.status_code == 422 and r.json()["code"] == "TOO_LONG"
+
+
+def test_several_tutors(client):
+    """FR-25: um aprendiz pode estar associado a mais de um tutor."""
+    codes = []
+    for email, name in (("prof2@x.pt", "Professora"), ("terapeuta@x.pt", "Terapeuta")):
+        th = register(client, email, name)
+        codes.append((th, client.patch("/api/me", headers=th, json={"active_mode": "TUTOR"}).json()["tutor_code"]))
+    kid = register(client, "rui@x.pt", "Rui")
+    for _, code in codes:
+        assert client.post("/api/me/tutors", headers=kid, json={"tutor_code": code, "display_name": "Rui"}).status_code == 200
+    mine = client.get("/api/me/tutors", headers=kid).json()
+    assert [t["tutor_name"] for t in mine] == ["Professora", "Terapeuta"]
+
+    # cada tutor aprova o seu pedido e vê o aluno
+    for th, _ in codes:
+        req = client.get("/api/tutor", headers=th).json()["pending"][0]
+        client.post(f"/api/tutor/requests/{req['association_id']}/approve", headers=th)
+        assert client.get("/api/tutor", headers=th).json()["students"][0]["name"] == "Rui"
+
+    # sair de um tutor não mexe no outro
+    assert client.delete(f"/api/me/tutors/{mine[0]['association_id']}", headers=kid).json()["ok"]
+    assert [t["tutor_name"] for t in client.get("/api/me/tutors", headers=kid).json()] == ["Terapeuta"]
+    assert client.get("/api/tutor", headers=codes[0][0]).json()["students"] == []
+    # não se pode apagar a associação de outra pessoa
+    other = register(client, "intruso@x.pt")
+    assert client.delete(f"/api/me/tutors/{mine[1]['association_id']}", headers=other).status_code == 404
 
 
 def test_streak(client):

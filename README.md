@@ -18,13 +18,13 @@ App de treino de pronúncia em português, ao estilo do Duolingo, com o Alfabeto
   - As lições desbloqueiam por ordem; pode-se avançar com qualquer nota (ata 2).
   - Quem passa no teste logo à partida **salta a unidade** (ata 3).
 - **Unidade 1:** cada som novo aparece primeiro num cartão com o símbolo, a palavra-exemplo, a explicação e o **diagrama da boca**, e depois pratica-se.
-- **Exercício:** toca-se em gravar, diz-se a palavra e toca-se em parar (sem limite de tempo).
+- **Exercício:** toca-se em gravar, diz-se a palavra e toca-se em parar. A gravação para sozinha no limite do SRS (FR-03): 2 s para um som, 1 s por letra numa palavra ou frase (mínimo 2 s, máximo 10 s).
   - O áudio é convertido no dispositivo para WAV a 16 kHz, enviado ao Azure Speech para ser avaliado e **descartado**: nunca é guardado (SRS).
   - O resultado mostra som a som a nota que o Azure deu (um som conta como certo a partir de 60%, `AZURE_MATCH_THRESHOLD`), com dicas e o diagrama da boca do som errado.
   - Com o motor wav2vec2, em vez da nota, aparece o som que foi dito (ex.: esperado /ʃ/, disseste /s/). Em português de Portugal, o Azure não diz que som ouviu.
   - Se algo falhar (ruído, sem voz, microfone), o ecrã diz a causa e como resolver (ata 4).
-- **Tutor** (modo da app — ata 4): partilha o seu código, aprova os pedidos dos alunos, vê o progresso deles, atribui exercícios específicos (ata 2) e pode desbloquear a unidade seguinte (ata 2).
-- **Administrador:** mantém o catálogo (texto, IPA, tipo, lição, dificuldade — SRS FR-14).
+- **Tutor** (modo da app — ata 4): um aprendiz pode ter vários tutores (FR-25). O tutor partilha o seu código, aprova os pedidos dos alunos, vê o progresso deles, atribui exercícios específicos (ata 2) e pode desbloquear a unidade seguinte (ata 2).
+- **Administrador:** mantém o catálogo (texto, IPA, tipo, lição, dificuldade — SRS FR-14). As frases têm no máximo 12 palavras (FR-23).
 - **Diagramas da boca:** gerados a partir dos traços fonéticos de cada som (`frontend/src/app/core/phonetics.ts`). A galeria completa está em `/dev/bocas`.
 
 ## Pré-requisitos

@@ -123,6 +123,10 @@ export const PASS_SCORE = 80;
               <span [style.height.px]="6 + l * 38"></span>
             }
           </div>
+          <!-- FR-03: o tempo que falta; a gravação para sozinha no fim -->
+          <div class="time-bar" aria-hidden="true">
+            <span [style.animation-duration.s]="item().max_seconds"></span>
+          </div>
         }
         <button class="rec" [class.stop]="state() === 'recording'" [disabled]="state() === 'sending'"
                 (click)="state() === 'recording' ? stop() : start()"
@@ -135,7 +139,7 @@ export const PASS_SCORE = 80;
         </button>
         <div class="muted hint-text">
           @switch (state()) {
-            @case ('recording') { {{ timeLabel() }} · Toca para parar }
+            @case ('recording') { Faltam {{ remaining() }} s · Toca para parar }
             @case ('sending') { A ouvir a tua pronúncia… }
             @case ('error') { Toca para tentar de novo }
             @default { Toca e diz em voz alta }
@@ -191,6 +195,9 @@ export const PASS_SCORE = 80;
     .record-area { display: flex; flex-direction: column; align-items: center; padding: 14px 0 8px; }
     .wave { display: flex; align-items: center; gap: 3px; height: 48px; margin-bottom: 14px; }
     .wave span { width: 5px; border-radius: 3px; background: var(--error); transition: height 0.05s; }
+    .time-bar { width: 160px; height: 4px; border-radius: 2px; background: var(--surface-2); overflow: hidden; margin-bottom: 14px; }
+    .time-bar span { display: block; height: 100%; background: var(--error); transform-origin: left; animation: shrink linear forwards; }
+    @keyframes shrink { from { transform: scaleX(1); } to { transform: scaleX(0); } }
     .rec {
       width: 84px; height: 84px; border-radius: 50%; border: none; cursor: pointer;
       background: var(--primary); color: var(--on-primary);
@@ -230,6 +237,7 @@ export class Exercise implements OnDestroy {
   protected readonly attempted = signal(false);
   protected readonly elapsed = signal(0);
   private timer?: ReturnType<typeof setInterval>;
+  private autoStop?: ReturnType<typeof setTimeout>;
 
   protected readonly target = computed(() => soundInfo(this.item().target_symbol));
   protected readonly error = computed(() => errorInfo(this.errorCode()));
@@ -239,10 +247,8 @@ export class Exercise implements OnDestroy {
   /** O motor deu uma nota por som (Azure) em vez de dizer que som ouviu (wav2vec2). */
   protected readonly graded = computed(() => this.result()?.sounds.some((s) => s.accuracy != null) ?? false);
   protected readonly correct = computed(() => this.result()?.sounds.filter((s) => s.match).length ?? 0);
-  protected readonly timeLabel = computed(() => {
-    const t = this.elapsed();
-    return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
-  });
+  /** Segundos que faltam até a gravação parar sozinha (FR-03). */
+  protected readonly remaining = computed(() => Math.max(0, this.item().max_seconds - this.elapsed()));
   /** Uma dica por som errado (no máximo 2, para não sobrecarregar). */
   protected readonly hints = computed(() => {
     const seen = new Set<string>();
@@ -257,7 +263,7 @@ export class Exercise implements OnDestroy {
     effect(() => {
       this.item();
       untracked(() => {
-        clearInterval(this.timer);
+        this.clearTimers();
         if (this.recorder.recording()) this.recorder.cancel();
         this.result.set(null);
         this.attempted.set(false);
@@ -280,6 +286,10 @@ export class Exercise implements OnDestroy {
       this.state.set('recording');
       this.elapsed.set(0);
       this.timer = setInterval(() => this.elapsed.update((s) => s + 1), 1000);
+      // FR-03: a gravação para sozinha quando chega ao limite deste exercício
+      this.autoStop = setTimeout(() => {
+        if (this.state() === 'recording') this.stop();
+      }, this.item().max_seconds * 1000);
     } catch (e) {
       if (e instanceof RecorderError) this.fail(e.code, e.detail);
       else this.fail('UNKNOWN', String(e));
@@ -287,7 +297,7 @@ export class Exercise implements OnDestroy {
   }
 
   protected async stop(): Promise<void> {
-    clearInterval(this.timer);
+    this.clearTimers();
     this.state.set('sending');
     try {
       const wav = await this.recorder.stop();
@@ -323,8 +333,13 @@ export class Exercise implements OnDestroy {
     this.state.set('error');
   }
 
-  ngOnDestroy(): void {
+  private clearTimers(): void {
     clearInterval(this.timer);
+    clearTimeout(this.autoStop);
+  }
+
+  ngOnDestroy(): void {
+    this.clearTimers();
     if (this.recorder.recording()) this.recorder.cancel();
   }
 }

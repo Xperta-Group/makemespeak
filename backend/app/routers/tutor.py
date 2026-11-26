@@ -22,47 +22,49 @@ class TutorRequestIn(BaseModel):
     display_name: str = Field(min_length=1, max_length=60)
 
 
-def _active_association(db: Session, learner: Learner) -> TutorLearnerAssociation | None:
-    return db.scalar(select(TutorLearnerAssociation).where(
-        TutorLearnerAssociation.learner_id == learner.user_id, TutorLearnerAssociation.status.in_(ACTIVE)))
-
-
-@router.get("/me/tutor")
-def my_tutor(learner: Learner = Depends(current_learner), db: Session = Depends(get_db)):
-    a = _active_association(db, learner)
-    if a is None:
-        return None
+def _tutor_dict(a: TutorLearnerAssociation) -> dict:
     return {"association_id": a.association_id, "status": a.status.value,
             "tutor_name": a.tutor.user.display_name, "requested_at": a.requested_at.isoformat() if a.requested_at else None}
 
 
-@router.post("/me/tutor")
+@router.get("/me/tutors")
+def my_tutors(learner: Learner = Depends(current_learner), db: Session = Depends(get_db)):
+    """FR-25: um aprendiz pode ter vários tutores (professor, terapeuta da fala, pais…)."""
+    rows = db.scalars(select(TutorLearnerAssociation).where(
+        TutorLearnerAssociation.learner_id == learner.user_id, TutorLearnerAssociation.status.in_(ACTIVE),
+    ).order_by(TutorLearnerAssociation.requested_at, TutorLearnerAssociation.association_id)).all()
+    return [_tutor_dict(a) for a in rows]
+
+
+@router.post("/me/tutors")
 def request_tutor(body: TutorRequestIn, learner: Learner = Depends(current_learner), db: Session = Depends(get_db)):
     tutor = db.scalar(select(Tutor).where(Tutor.tutor_code == body.tutor_code.upper()))
     if tutor is None:
         raise HTTPException(404, "Não existe nenhum tutor com este código")
     if tutor.user_id == learner.user_id:
         raise HTTPException(400, "Não te podes associar a ti próprio")
-    if _active_association(db, learner):
-        raise HTTPException(409, "Já tens um tutor ou um pedido pendente")
     a = db.scalar(select(TutorLearnerAssociation).where(
         TutorLearnerAssociation.learner_id == learner.user_id, TutorLearnerAssociation.tutor_id == tutor.user_id))
     if a and a.status == St.BLOCKED:
         raise HTTPException(403, "Este tutor não aceita pedidos teus")
+    if a and a.status in ACTIVE:
+        raise HTTPException(409, "Já estás associado a este tutor ou tens um pedido pendente")
     if a is None:
         a = TutorLearnerAssociation(learner_id=learner.user_id, tutor_id=tutor.user_id)
         db.add(a)
     a.status, a.learner_display_name, a.is_notification_read = St.PENDING, body.display_name.strip(), False
     db.commit()
-    return my_tutor(learner, db)
+    return _tutor_dict(a)
 
 
-@router.delete("/me/tutor")
-def leave_tutor(learner: Learner = Depends(current_learner), db: Session = Depends(get_db)):
-    a = _active_association(db, learner)
-    if a:
-        a.status = St.REMOVED
-        db.commit()
+@router.delete("/me/tutors/{association_id}")
+def leave_tutor(association_id: int, learner: Learner = Depends(current_learner), db: Session = Depends(get_db)):
+    """Cancela um pedido pendente ou sai de um tutor."""
+    a = db.get(TutorLearnerAssociation, association_id)
+    if a is None or a.learner_id != learner.user_id or a.status not in ACTIVE:
+        raise HTTPException(404, "Associação não encontrada")
+    a.status = St.REMOVED
+    db.commit()
     return {"ok": True}
 
 

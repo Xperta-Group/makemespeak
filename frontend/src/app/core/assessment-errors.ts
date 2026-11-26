@@ -31,7 +31,7 @@ export const ASSESSMENT_ERRORS: Record<AssessmentErrorCode, AssessmentErrorInfo>
   },
   TOO_LONG: {
     title: 'A gravação ficou demasiado longa.',
-    fix: 'Toca em gravar, diz só a palavra ou a frase e toca logo em parar (no máximo 1 minuto).',
+    fix: 'Toca em gravar e diz só a palavra ou a frase. A gravação para sozinha quando acaba o tempo.',
   },
   ENGINE_UNAVAILABLE: {
     title: 'O avaliador de pronúncia não está a funcionar.',

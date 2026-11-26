@@ -79,7 +79,7 @@ export class TutorDashboardPage {
   }
 
   protected share(code: string): void {
-    const text = `Associa-te a mim no MakeMeSpeak: no Perfil → O meu tutor, usa o código ${code}`;
+    const text = `Associa-te a mim no MakeMeSpeak: no Perfil → Os meus tutores, usa o código ${code}`;
     if (navigator.share) navigator.share({ title: 'MakeMeSpeak', text }).catch(() => undefined);
     else this.copy(text);
   }

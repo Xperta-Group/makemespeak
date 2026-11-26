@@ -8,6 +8,7 @@ from ..database import get_db
 from ..models import Attempt, ContentItem, ContentType, Lesson, Unit, User
 from ..security import current_admin
 from ..seed import ensure_symbols
+from ..services.rules import MAX_SENTENCE_WORDS, word_count
 from .learning import item_dict
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -41,6 +42,10 @@ def _apply(item: ContentItem, body: ItemIn, db: Session) -> None:
     lesson = db.get(Lesson, body.lesson_id)
     if lesson is None:
         raise HTTPException(400, "Lição inválida")
+    if body.content_type == ContentType.SENTENCE and (n := word_count(body.text)) > MAX_SENTENCE_WORDS:
+        # FR-23: não cabe nos 10 s de gravação (FR-03)
+        raise HTTPException(422, f"A frase tem {n} palavras. O máximo é {MAX_SENTENCE_WORDS}, "
+                                 "para se conseguir dizer devagar em 10 segundos.")
     item.item_text, item.expected_ipa = body.text.strip(), body.expected_ipa.strip()
     item.content_type, item.difficulty_level = body.content_type, body.difficulty
     item.target_symbol = body.target_symbol or None

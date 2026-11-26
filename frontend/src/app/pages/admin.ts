@@ -6,6 +6,8 @@ import { BackButton } from '../shared/back-button';
 import { Icon } from '../shared/icon';
 
 type Kind = 'IPA_SYMBOL' | 'WORD' | 'SENTENCE';
+/** SRS FR-23 (o mesmo valor que MAX_SENTENCE_WORDS na API). */
+const MAX_SENTENCE_WORDS = 12;
 const KINDS: { value: Kind | ''; label: string }[] = [
   { value: '', label: 'Todos' }, { value: 'IPA_SYMBOL', label: 'Símbolo IPA' },
   { value: 'WORD', label: 'Palavra' }, { value: 'SENTENCE', label: 'Frase' },
@@ -80,7 +82,11 @@ export class AdminCataloguePage {
       <h1 class="screen-title" style="margin-bottom:20px">{{ id ? 'Editar conteúdo' : 'Novo conteúdo' }}</h1>
 
       <label class="label">Texto</label>
-      <input class="field" name="text" required [(ngModel)]="text" />
+      <input class="field" name="text" required [ngModel]="text()" (ngModelChange)="text.set($event)" />
+      @if (kind() === 'SENTENCE') {
+        <!-- FR-23: a frase tem de caber nos 10 s de gravação -->
+        <p class="words" [class.over]="tooLong()">{{ words() }} de {{ maxWords }} palavras no máximo</p>
+      }
       <label class="label">Transcrição IPA esperada (português europeu)</label>
       <input class="field ipa" name="ipa" required [(ngModel)]="ipa" placeholder="/ˈkaʁu/" />
 
@@ -118,7 +124,10 @@ export class AdminCataloguePage {
 
       @if (error()) { <p class="form-error">{{ error() }}</p> }
       <div class="spacer"></div>
-      <button class="btn" type="submit" [disabled]="busy()">Guardar</button>
+      @if (tooLong()) {
+        <p class="form-error">A frase tem {{ words() }} palavras. O máximo é {{ maxWords }}, para se conseguir dizer devagar em 10 segundos.</p>
+      }
+      <button class="btn" type="submit" [disabled]="busy() || tooLong()">Guardar</button>
       @if (id) {
         <button class="btn secondary" type="button" (click)="remove()">{{ confirmDelete() ? 'Toca outra vez para apagar' : 'Apagar' }}</button>
       }
@@ -129,6 +138,8 @@ export class AdminCataloguePage {
     .segmented button { font-size: 0.8rem; }
     select.field { appearance: auto; }
     .field:disabled { opacity: 0.6; }
+    .words { margin: -6px 0 12px; font-size: 0.8rem; color: var(--text-muted); }
+    .words.over { color: var(--error); font-weight: 600; }
   `,
 })
 export class AdminEditItemPage {
@@ -142,7 +153,11 @@ export class AdminEditItemPage {
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly confirmDelete = signal(false);
-  protected text = '';
+  protected readonly text = signal('');
+  protected readonly maxWords = MAX_SENTENCE_WORDS;
+  /** Palavras = blocos separados por espaços com pelo menos uma letra (como na API). */
+  protected readonly words = computed(() => this.text().split(/\s+/).filter((w) => /\p{L}/u.test(w)).length);
+  protected readonly tooLong = computed(() => this.kind() === 'SENTENCE' && this.words() > MAX_SENTENCE_WORDS);
   protected ipa = '';
   protected target = '';
   protected lessonId: number | null = null;
@@ -154,7 +169,7 @@ export class AdminEditItemPage {
     });
     if (this.id) {
       this.api.get<Item>(`/admin/content/${this.id}`).then((it) => {
-        this.text = it.text;
+        this.text.set(it.text);
         this.ipa = it.expected_ipa;
         this.target = it.target_symbol ?? '';
         this.lessonId = it.lesson_id;
@@ -168,7 +183,7 @@ export class AdminEditItemPage {
     this.busy.set(true);
     this.error.set('');
     const body = {
-      text: this.text, expected_ipa: this.ipa, content_type: this.kind(), lesson_id: this.lessonId,
+      text: this.text(), expected_ipa: this.ipa, content_type: this.kind(), lesson_id: this.lessonId,
       difficulty: this.difficulty(), target_symbol: this.target.trim() || null,
     };
     try {

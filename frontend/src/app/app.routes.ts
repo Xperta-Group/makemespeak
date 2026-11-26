@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { adminGuard, authGuard, guestGuard } from './core/guards';
+import { adminGuard, authGuard, guestGuard, tutorGuard } from './core/guards';
 import { Shell } from './layout/shell';
 import { AdminCataloguePage, AdminEditItemPage } from './pages/admin';
 import { AssignmentPage } from './pages/assignment';
@@ -32,7 +32,7 @@ export const routes: Routes = [
       { path: 'tarefa/:id', component: AssignmentPage },                     // exercício do tutor
       { path: 'associar-tutor', component: AssociateTutorPage },             // 11
       { path: 'perfil/editar', component: EditProfilePage },
-      { path: 'tutor/aluno/:id', component: StudentDetailPage },             // 13
+      { path: 'tutor/aluno/:id', component: StudentDetailPage, canActivate: [tutorGuard] },             // 13
       { path: 'admin/item/novo', component: AdminEditItemPage, canActivate: [adminGuard] },  // 15
       { path: 'admin/item/:id', component: AdminEditItemPage, canActivate: [adminGuard] },
       { path: 'dev/bocas', component: DevMouthsPage },                       // galeria dos diagramas
@@ -47,10 +47,10 @@ export const routes: Routes = [
           { path: 'ipa', component: IpaPage },                               // reunião 4
           { path: 'progresso', component: ProgressPage },                    // 10
           { path: 'perfil', component: ProfilePage },
-          { path: 'tutor', component: TutorDashboardPage },                  // 12
-          { path: 'tutor/catalogo', component: TutorCataloguePage },        // exercícios para atribuir
+          { path: 'tutor', component: TutorDashboardPage, canActivate: [tutorGuard] },                  // 12
+          { path: 'tutor/catalogo', component: TutorCataloguePage, canActivate: [tutorGuard] },        // exercícios para atribuir
           { path: 'tutor/alunos', redirectTo: 'tutor' },                     // os alunos estão no Painel
-          { path: 'tutor/exercicios', component: TutorExercisesPage },
+          { path: 'tutor/exercicios', component: TutorExercisesPage, canActivate: [tutorGuard] },
           { path: 'admin/catalogo', component: AdminCataloguePage, canActivate: [adminGuard] }, // 14
         ],
       },

@@ -36,7 +36,7 @@ type Step = { kind: 'learn'; symbol: string } | { kind: 'practice'; item: Item }
           <div class="score">{{ s.score }}%</div>
           <p class="muted">
             @if (!s.passed) {
-              No teste geral precisas de {{ s.pass_mark }}%. Revê as lições e tenta outra vez.
+              Precisas de {{ s.pass_mark }}% para passar. {{ s.is_test ? 'Revê as lições e tenta outra vez.' : 'Repete os exercícios e tenta outra vez.' }}
             } @else if (s.unit_completed) {
               Desbloqueaste a unidade seguinte.
             } @else {
@@ -45,7 +45,9 @@ type Step = { kind: 'learn'; symbol: string } | { kind: 'practice'; item: Item }
           </p>
         </div>
         <div class="spacer"></div>
-        @if (s.next_lesson_id) {
+        @if (!s.passed) {
+          <button class="btn" (click)="retry()">Tentar outra vez</button>
+        } @else if (s.next_lesson_id) {
           <button class="btn" (click)="go(s.next_lesson_id)">Próxima lição</button>
         }
         <button class="btn secondary" (click)="quit()">Voltar ao percurso</button>
@@ -157,6 +159,11 @@ export class LessonPlayerPage {
     } finally {
       this.finishing.set(false);
     }
+  }
+
+  protected retry(): void {
+    const l = this.lesson();
+    if (l) this.load(l.lesson_id);
   }
 
   protected go(id: number): void {

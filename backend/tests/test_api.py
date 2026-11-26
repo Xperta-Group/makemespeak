@@ -136,6 +136,18 @@ def test_path_and_lesson_flow(client):
     assert path["units"][0]["lessons"][1]["status"] == "available"
 
 
+def test_lesson_needs_pass_mark(client):
+    h = register(client, "nota80@x.pt")
+    first, second = client.get("/api/path", headers=h).json()["units"][0]["lessons"][:2]
+    lesson = client.get(f"/api/lessons/{first['lesson_id']}", headers=h).json()
+    for it in lesson["items"]:
+        attempt(client, h, it["contentitem_id"], "m m")
+    r = client.post(f"/api/lessons/{first['lesson_id']}/complete", headers=h).json()
+    assert not r["passed"] and r["next_lesson_id"] == first["lesson_id"]
+    lessons = client.get("/api/path", headers=h).json()["units"][0]["lessons"]
+    assert lessons[0]["status"] == "available" and lessons[1]["status"] == "locked"
+
+
 def test_skip_unit_with_test(client):
     h = register(client, "carla@x.pt")
     unit1 = client.get("/api/path", headers=h).json()["units"][0]
@@ -209,10 +221,13 @@ def test_tutor_flow(client):
     assert attempt(client, kid, carro["contentitem_id"], "k a ʁ u").status_code == 403
     r = attempt(client, kid, carro["contentitem_id"], "k a ɾ u", assignment_id=mine[0]["assignment_id"])
     assert r.json()["score"] == 75
+    mine = client.get("/api/assignments", headers=kid).json()
+    assert not mine[0]["completed"] and mine[0]["best_score"] == 75  # abaixo de 80%: ainda por fazer
+    attempt(client, kid, carro["contentitem_id"], "k a ʁ u", assignment_id=mine[0]["assignment_id"])
     assert client.get("/api/assignments", headers=kid).json()[0]["completed"]
 
     detail = client.get(f"/api/tutor/students/{kid_id}", headers=tutor_h).json()
-    assert detail["stats"]["total_attempts"] == 1 and detail["level"] == 1
+    assert detail["stats"]["total_attempts"] == 2 and detail["level"] == 1
     assert client.post(f"/api/tutor/students/{kid_id}/unlock-next", headers=tutor_h).json()["level"] == 2
     assert client.get("/api/path", headers=kid).json()["units"][1]["status"] == "current"
 

@@ -1,6 +1,7 @@
 """Regras do percurso (atas 2 e 3):
 - as unidades desbloqueiam por ordem; learner.current_learning_level = unidade mais alta desbloqueada;
-- dentro de uma unidade, cada lição desbloqueia quando a anterior foi feita (com qualquer nota — ata 2);
+- uma lição (ou teste) só fica feita com nota ≥ PASS_MARK (80%); a seguinte desbloqueia quando a anterior
+  ficou feita;
 - o teste geral está sempre disponível numa unidade desbloqueada: passar (≥ 80%) conclui a unidade
   e desbloqueia a seguinte, mesmo sem fazer as lições (saltar a unidade — ata 3);
 - o tutor também pode desbloquear a unidade seguinte (ata 2).
@@ -17,12 +18,17 @@ def progress_map(db: Session, learner: Learner) -> dict[int, LearnerLessonProgre
     return {r.lesson_id: r for r in rows}
 
 
+def lesson_passed(p: LearnerLessonProgress | None) -> bool:
+    """Feita = melhor nota ≥ PASS_MARK (vale para lições e testes, também para registos antigos)."""
+    return p is not None and p.best_score >= PASS_MARK
+
+
 def unit_status(unit: Unit, learner: Learner, progress: dict[int, LearnerLessonProgress]) -> str:
     if unit.learning_level > learner.current_learning_level:
         return "locked"
     test = next((l for l in unit.lessons if l.is_test), None)
     if unit.learning_level < learner.current_learning_level or (
-        test and progress.get(test.lesson_id) and progress[test.lesson_id].passed
+        test and lesson_passed(progress.get(test.lesson_id))
     ):
         return "done"
     return "current"
@@ -47,16 +53,16 @@ def build_path(db: Session, learner: Learner) -> dict:
             p = progress.get(lesson.lesson_id)
             if u_status == "locked":
                 status = "locked"
-            elif lesson.is_test:
-                status = "done" if p and p.passed else "available"
-            elif p:
+            elif lesson_passed(p):
                 status = "done"
+            elif lesson.is_test:
+                status = "available"
             elif previous_done or u_status == "done":
                 status = "available"
             else:
                 status = "locked"
             if not lesson.is_test:
-                previous_done = p is not None
+                previous_done = lesson_passed(p)
             if next_lesson is None and status == "available":
                 next_lesson = lesson.lesson_id
             # Pré-visualização: os sons em foco (unidades 1–2) ou as primeiras palavras

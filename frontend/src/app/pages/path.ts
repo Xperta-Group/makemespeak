@@ -54,7 +54,8 @@ import { Icon } from '../shared/icon';
                         @case ('done') { <span class="badge ok">{{ l.best_score }}%</span> }
                         @case ('locked') { <mms-icon name="lock" [size]="14" /> }
                         @default {
-                          @if (l.items_done > 0) { <span class="badge go">{{ l.items_done }}/{{ l.item_count }}</span> }
+                          @if (l.best_score !== null) { <span class="badge go">Repetir · {{ l.best_score }}%</span> }
+                          @else if (l.items_done > 0) { <span class="badge go">{{ l.items_done }}/{{ l.item_count }}</span> }
                           @else if (l.lesson_id === p.next_lesson_id) { <span class="badge go">Começar</span> }
                         }
                       }
@@ -169,6 +170,7 @@ export class PathPage implements AfterViewChecked {
   }
 
   protected label(l: PathLesson): string {
+    if (l.status === 'available' && l.best_score !== null) return `por passar, melhor nota ${l.best_score}%, precisas de 80%`;
     if (l.status === 'available' && l.items_done > 0) return `em curso, ${l.items_done} de ${l.item_count} exercícios feitos`;
     return { done: 'concluída', available: 'disponível', locked: 'bloqueada' }[l.status];
   }

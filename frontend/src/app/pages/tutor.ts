@@ -125,7 +125,7 @@ export class TutorDashboardPage {
         @for (a of st.assignments; track a.assignment_id) {
           <div class="row-card">
             <div class="grow"><div class="title">{{ a.item.text }}</div>
-              <div class="muted">@if (a.completed) { Feito · {{ a.best_score }}% } @else { Por fazer }</div></div>
+              <div class="muted">@if (a.completed) { Feito · {{ a.best_score }}% } @else if (a.best_score !== null) { Em curso · {{ a.best_score }}% (precisa de 80%) } @else { Por fazer }</div></div>
             <button class="icon-btn" (click)="unassign(a)" aria-label="Retirar exercício"><mms-icon name="trash" [size]="18" /></button>
           </div>
         } @empty { <div class="card muted">Nenhum ainda.</div> }
@@ -299,7 +299,7 @@ export class StudentDetailPage {
       @for (a of list(); track a.assignment_id) {
         <a class="row-card" [routerLink]="['/tutor/aluno', a.learner_id]">
           <div class="grow"><div class="title">“{{ a.item.text }}” → {{ a.learner_name }}</div>
-            <div class="muted">@if (a.completed) { Feito · {{ a.best_score }}% } @else { Por fazer }</div></div>
+            <div class="muted">@if (a.completed) { Feito · {{ a.best_score }}% } @else if (a.best_score !== null) { Em curso · {{ a.best_score }}% (precisa de 80%) } @else { Por fazer }</div></div>
         </a>
       } @empty {
         <div class="card muted">Ainda não atribuíste exercícios.</div>

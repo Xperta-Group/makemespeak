@@ -91,7 +91,7 @@ const WEEKDAY_FULL = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta
           <a class="row-card" [routerLink]="['/tarefa', a.assignment_id]">
             <span class="task-word ipa">{{ a.item.text }}</span>
             <div class="grow muted">
-              @if (a.completed) { Feito, melhor nota {{ a.best_score }}% } @else { Por fazer }
+              @if (a.completed) { Feito, melhor nota {{ a.best_score }}% } @else if (a.best_score !== null) { Melhor nota {{ a.best_score }}%, precisas de 80% } @else { Por fazer }
             </div>
             @if (a.completed) { <mms-icon name="check" [size]="18" /> } @else { <mms-icon name="chevron-right" [size]="18" /> }
           </a>

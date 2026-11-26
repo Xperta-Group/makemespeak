@@ -57,7 +57,7 @@ def get_lesson(lesson_id: int, learner: Learner = Depends(current_learner), db: 
         "title": lesson.title,
         "is_test": lesson.is_test,
         "unit": {"level": lesson.unit.learning_level, "title": lesson.unit.title},
-        "pass_mark": PASS_MARK if lesson.is_test else None,
+        "pass_mark": PASS_MARK,
         # já concluída alguma vez? (se não, a app retoma no primeiro exercício por acertar)
         "completed": db.get(LearnerLessonProgress, (learner.user_id, lesson.lesson_id)) is not None,
         "items": [{**item_dict(i), "done": i.contentitem_id in done} for i in lesson.items],
@@ -128,7 +128,7 @@ async def create_attempt(
     db.add(attempt)
     if assignment is not None:
         assignment.best_score = max(assignment.best_score or 0, score)
-        if assignment.completed_at is None:
+        if assignment.completed_at is None and score >= PASS_MARK:
             assignment.completed_at = datetime.now(timezone.utc)
     db.commit()
 
@@ -160,7 +160,7 @@ def complete_lesson(lesson_id: int, learner: Learner = Depends(current_learner),
             raise HTTPException(400, f"Falta fazer: {item.item_text}")
         scores.append(last)
     score = round(sum(scores) / len(scores))
-    passed = score >= PASS_MARK if lesson.is_test else True
+    passed = score >= PASS_MARK  # 80% em todas as lições e testes
 
     p = db.get(LearnerLessonProgress, (learner.user_id, lesson.lesson_id))
     if p is None:
@@ -271,6 +271,7 @@ def assignment_dict(a: Assignment) -> dict:
         "assignment_id": a.assignment_id,
         "item": item_dict(a.item),
         "created_at": a.created_at.isoformat() if a.created_at else None,
-        "completed": a.completed_at is not None,
+        # feito só com nota ≥ PASS_MARK (best_score cobre também registos antigos)
+        "completed": (a.best_score or 0) >= PASS_MARK,
         "best_score": a.best_score,
     }

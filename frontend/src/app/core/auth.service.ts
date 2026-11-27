@@ -3,6 +3,13 @@ import { Router } from '@angular/router';
 import { Api, Me, getToken, setToken } from './api';
 import { ThemeService } from './theme.service';
 
+export type Mode = 'learner' | 'tutor' | 'admin';
+
+export function homePath(me: Me | null): string {
+  if (me?.is_admin) return '/admin/praticar';
+  return me?.active_mode === 'TUTOR' ? '/tutor' : '/inicio';
+}
+
 /** Sessão do utilizador: login, registo, dados da conta e preferências (modo, tema). */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -11,7 +18,12 @@ export class AuthService {
   private readonly theme = inject(ThemeService);
 
   readonly me = signal<Me | null>(null);
-  readonly mode = computed(() => (this.me()?.active_mode === 'TUTOR' ? 'tutor' : 'learner'));
+  /** O administrador tem sempre a sua interface (não está a aprender nem a acompanhar alunos). */
+  readonly mode = computed<Mode>(() =>
+    this.me()?.is_admin ? 'admin' : this.me()?.active_mode === 'TUTOR' ? 'tutor' : 'learner',
+  );
+  /** Primeiro ecrã depois de entrar. */
+  readonly homePath = computed(() => homePath(this.me()));
   private loading: Promise<Me | null> | null = null;
 
   /** Carrega a conta a partir do token guardado (uma vez). */

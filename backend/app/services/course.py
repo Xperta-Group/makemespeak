@@ -12,6 +12,7 @@ Cada unidade termina com um teste geral (ata 3). Cada item tem:
   (texto, IPA esperado, som em foco ou None, dificuldade 1–3)
 As transcrições seguem a pronúncia padrão de Lisboa.
 """
+from dataclasses import dataclass
 
 # fmt: off
 COURSE = [
@@ -159,3 +160,55 @@ COURSE = [
 # fmt: on
 
 PASS_MARK = 80  # % para passar no teste geral
+
+
+# ---------------------------------------------------------------- como se avalia cada som isolado
+# Testes de nov. 2026 com a voz do Azure a dizer o som certo e o som errado mais parecido:
+# - o Azure avalia palavras: com letras soltas (ê, ẽ, ũ…) não sabe que som esperar e a nota é aleatória;
+# - o wav2vec2 distingue bem as consoantes e o i/u/o, mas junta é/ê/â/ẽ num só "e" e falha as nasais.
+# - com a voz real do aluno, o ê isolado ficou entre "e" e "i" no wav2vec2 e com nota de "é" no Azure.
+# Por isso cada som isolado usa o motor que funcionou. Onde nenhum é fiável, a avaliação é
+# aproximada: mostra a nota, mas não impede de avançar. O que não está aqui é avaliado pelo Azure
+# com o próprio texto (palavras, frases e os sons em que o Azure acertou: á, é, ó, ã, ai, au, eu).
+AZURE = "azure"
+WAV2VEC2 = "wav2vec2"
+
+
+@dataclass(frozen=True)
+class SoundCheck:
+    engine: str = AZURE
+    azure_text: str | None = None  # texto a enviar ao Azure em vez do texto do exercício
+    approximate: bool = False      # nenhum motor é fiável: a nota é indicativa e não impede de avançar
+
+
+_W2V = SoundCheck(WAV2VEC2)
+_ROUGH = SoundCheck(AZURE, approximate=True)
+_CONSONANTS = next(u for u in COURSE if u["title"] == "Consoantes")
+SOUND_CHECKS: dict[tuple[str, str], SoundCheck] = {
+    # (texto, IPA) do exercício → como avaliar
+    **{(text, ipa): _W2V for _, items in _CONSONANTS["lessons"] for text, ipa, *_ in items},
+    ("i", "/i/"): _W2V,  # o Azure aceita /e/ com 96
+    ("u", "/u/"): _W2V,  # o Azure aceita /o/ com 90
+    ("ô", "/o/"): _W2V,  # o Azure aceita /u/ com 63
+    ("ĩ", "/ĩ/"): SoundCheck(AZURE, azure_text="in"),  # com "ĩ" dá 0 a tudo; com "in" dá 90 ao /ĩ/
+    ("ê", "/e/"): SoundCheck(WAV2VEC2, approximate=True),  # % de "e" do wav2vec2, só indicativa
+    ("â", "/ɐ/"): _ROUGH,
+    ("e (mudo)", "/ɨ/"): _ROUGH,
+    ("ẽ", "/ẽ/"): _ROUGH,
+    ("õ", "/õ/"): _ROUGH,
+    ("ũ", "/ũ/"): _ROUGH,
+    ("ói", "/ɔj/"): _ROUGH,
+    # Palavras (testes de nov. 2026 com a voz certa e uma errada parecida, ex.: caro/carro):
+    # o dicionário do Azure lê "avô" como "av"; com "avou" espera /ɐˈvo/ (avô 100%, avó 9% no ô)
+    ("avô", "/ɐˈvo/"): SoundCheck(AZURE, azure_text="avou"),
+    # o Azure dá notas baixas a sons certos (k inicial, o/u, nh) e o wav2vec2 falha as vogais
+    **{(text, ipa): _ROUGH for text, ipa in [
+        ("caro", "/ˈkaɾu/"), ("coro", "/ˈkoɾu/"), ("corro", "/ˈkoʁu/"), ("queijo", "/ˈkɐjʒu/"),
+        ("olho", "/ˈoʎu/"), ("sonho", "/ˈsoɲu/"), ("unha", "/ˈuɲɐ/"), ("tio", "/ˈtiu/"), ("põe", "/ˈpõj̃/"),
+    ]},
+}
+
+
+def sound_check(text: str, expected_ipa: str) -> SoundCheck:
+    """Como avaliar um exercício (ver SOUND_CHECKS); por omissão, o Azure com o próprio texto."""
+    return SOUND_CHECKS.get((text, expected_ipa), SoundCheck())

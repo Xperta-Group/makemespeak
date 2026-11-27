@@ -20,10 +20,11 @@ from app.services.phonetics import compare  # noqa: E402
 class FakeEngine:
     name = "fake"
     next_ipa = ""
+    approximate = False
 
     def assess(self, samples, text, expected_ipa):
         sounds, score = compare(expected_ipa, FakeEngine.next_ipa)
-        return assessment.Assessment(FakeEngine.next_ipa, sounds, score)
+        return assessment.Assessment(FakeEngine.next_ipa, sounds, score, FakeEngine.approximate)
 
 
 def make_wav(kind: str = "speech", voice_seconds: float = 0.6) -> bytes:
@@ -146,6 +147,22 @@ def test_lesson_needs_pass_mark(client):
     assert not r["passed"] and r["next_lesson_id"] == first["lesson_id"]
     lessons = client.get("/api/path", headers=h).json()["units"][0]["lessons"]
     assert lessons[0]["status"] == "available" and lessons[1]["status"] == "locked"
+
+
+def test_approximate_sound_does_not_block(client):
+    """Som que nenhum motor avalia bem: mostra a nota medida, mas conta como passado."""
+    h = register(client, "aprox@x.pt")
+    first = client.get("/api/path", headers=h).json()["units"][0]["lessons"][0]
+    lesson = client.get(f"/api/lessons/{first['lesson_id']}", headers=h).json()
+    FakeEngine.approximate = True
+    try:
+        for it in lesson["items"]:
+            body = attempt(client, h, it["contentitem_id"], "m").json()
+            assert body["score"] == 0 and body["approximate"] is True
+    finally:
+        FakeEngine.approximate = False
+    r = client.post(f"/api/lessons/{first['lesson_id']}/complete", headers=h).json()
+    assert r["passed"] and r["score"] == 80
 
 
 def test_skip_unit_with_test(client):
@@ -386,3 +403,20 @@ def test_lesson_resume(client):
     lesson = client.get(f"/api/lessons/{first['lesson_id']}", headers=h).json()
     assert [i["done"] for i in lesson["items"][:2]] == [True, False]
     assert client.get("/api/path", headers=h).json()["units"][0]["lessons"][0]["items_done"] == 1
+
+
+def test_admin_practice(client):
+    """O admin pratica qualquer exercício (mesmo de unidades bloqueadas) e nada fica guardado."""
+    tok = client.post("/api/auth/login", json={"email": "admin@makemespeak.pt", "password": "admin123"}).json()["token"]
+    admin = {"Authorization": f"Bearer {tok}"}
+    items = client.get("/api/content", headers=admin).json()
+    last = items[-1]  # uma frase da unidade 4
+    FakeEngine.next_ipa = " ".join(last["sounds"])
+    r = client.post("/api/admin/practice", headers=admin, data={"contentitem_id": str(last["contentitem_id"])},
+                    files={"audio": ("a.wav", make_wav(), "audio/wav")})
+    assert r.status_code == 200 and r.json()["score"] == 100 and r.json()["attempt_id"] is None
+    # um aprendiz não pode usar a prática livre
+    h = register(client, "pratica@x.pt")
+    r = client.post("/api/admin/practice", headers=h, data={"contentitem_id": str(last["contentitem_id"])},
+                    files={"audio": ("a.wav", make_wav(), "audio/wav")})
+    assert r.status_code == 403

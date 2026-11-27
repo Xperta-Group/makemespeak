@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
-import { AuthService } from './auth.service';
+import { AuthService, Mode } from './auth.service';
 
-export type Mode = 'learner' | 'tutor';
+export type { Mode };
 
 /**
  * Modo ativo da app (reunião 4): aprendiz e tutor são modos da mesma conta.
@@ -12,7 +12,7 @@ export class ModeService {
   private readonly auth = inject(AuthService);
   readonly mode = this.auth.mode;
 
-  async switchTo(mode: Mode): Promise<void> {
+  async switchTo(mode: 'learner' | 'tutor'): Promise<void> {
     await this.auth.update({ active_mode: mode === 'tutor' ? 'TUTOR' : 'LEARNER' });
   }
 }

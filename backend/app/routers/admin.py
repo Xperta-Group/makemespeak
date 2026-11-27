@@ -1,5 +1,5 @@
-"""Manutenção do catálogo (SRS FR-13, FR-14)."""
-from fastapi import APIRouter, Depends, HTTPException
+"""Manutenção do catálogo (SRS FR-13, FR-14) e prática livre do administrador."""
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -9,7 +9,8 @@ from ..models import Attempt, ContentItem, ContentType, Lesson, Unit, User
 from ..security import current_admin
 from ..seed import ensure_symbols
 from ..services.rules import MAX_SENTENCE_WORDS, word_count
-from .learning import item_dict
+from ..services import assessment
+from .learning import assess_upload, assessment_error, attempt_response, item_dict
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -85,3 +86,22 @@ def delete_item(item_id: int, _: User = Depends(current_admin), db: Session = De
     db.delete(item)
     db.commit()
     return {"ok": True}
+
+
+@router.post("/practice")
+async def practice(
+    contentitem_id: int = Form(...),
+    audio: UploadFile = File(...),
+    _: User = Depends(current_admin),
+    db: Session = Depends(get_db),
+):
+    """O administrador experimenta qualquer exercício, sem níveis nem bloqueios.
+    Não está a aprender: a avaliação não fica guardada nem conta para estatísticas."""
+    item = db.get(ContentItem, contentitem_id)
+    if item is None:
+        raise HTTPException(404, "Exercício não encontrado")
+    try:
+        result = await assess_upload(item, audio)
+    except assessment.AssessmentError as exc:
+        return assessment_error(exc)
+    return attempt_response(None, item, result)

@@ -2,7 +2,7 @@
 Fonética: dividir transcrições IPA em sons e comparar o esperado com o reconhecido.
 
 O motor de reconhecimento usa a notação do eSpeak, que nem sempre coincide com a
-que usamos no catálogo (ex.: "r" ou "χ" para o r forte, "ə" para o "e" mudo).
+que usamos no catálogo (ex.: "r" para o r fraco, "x" ou "χ" para o r forte, "ə" para o "e" mudo).
 Por isso, antes de comparar, cada som é normalizado para a forma que usamos
 em português europeu.
 """
@@ -13,15 +13,16 @@ from dataclasses import dataclass
 
 TILDE = "̃"  # til combinante (nasalidade) — é o único diacrítico que conta
 
-# Sinais que não são sons: acento, sílaba, duração, pontuação, espaços
-_IGNORED = set("ˈˌ.ːˑ‿|/[]()-,;:!?¡¿\"'«»…" + " \t\n")
+# Sinais que não são sons: acento, sílaba, duração, pontuação, espaços e os números de tom
+# (o wav2vec2 aprendeu chinês e às vezes escreve "ɑ 5")
+_IGNORED = set("ˈˌ.ːˑ‿|/[]()-,;:!?¡¿\"'«»…" + "0123456789" + " \t\n")
 
 # Variantes de notação → forma usada no catálogo (português europeu)
 _EQUIVALENT = {
     "g": "ɡ",
     "ə": "ɨ",          # "e" mudo
-    "r": "ʁ", "ʀ": "ʁ", "χ": "ʁ", "x": "ʁ", "R": "ʁ",  # r forte
-    "ɹ": "ɾ",          # r fraco
+    "ʀ": "ʁ", "χ": "ʁ", "x": "ʁ", "R": "ʁ",  # r forte (o wav2vec2 escreve "x")
+    "r": "ɾ", "ɹ": "ɾ",  # r fraco (o wav2vec2 escreve "r" no "ara")
     "ɫ": "l",
     "ɪ": "i", "ʊ": "u",
     "ɑ": "a", "ʌ": "ɐ", "ɒ": "ɔ",
@@ -31,6 +32,22 @@ _EQUIVALENT = {
     "ɔ" + TILDE: "o" + TILDE,
     "j" + TILDE: "j", "w" + TILDE: "w",  # semivogais nasais
 }
+
+
+# Sons que o motor não sabe escrever e troca sempre pelo mesmo vizinho: esperado → também aceite.
+# Só valem nessa direção (um "j" esperado continua a não aceitar "ʎ").
+_ALSO_ACCEPTED = {
+    "ʎ": {"j"},  # o wav2vec2 não tem "ʎ": o "lha" sai "ja" (o "la" continua a sair "la")
+    # ch e j ditos com a língua um pouco mais à frente ou atrás: o português não distingue
+    # (com vozes reais, o "cha" saiu "ɕa" 3 vezes em 11; o "s" continua a ser erro)
+    "ʃ": {"ɕ", "ʂ"},
+    "ʒ": {"ʑ", "ʐ"},
+}
+
+
+def same_sound(expected: str, recognised: str) -> bool:
+    """Compara dois sons já normalizados."""
+    return expected == recognised or recognised in _ALSO_ACCEPTED.get(expected, ())
 
 
 def tokenize(ipa: str) -> list[str]:
@@ -65,7 +82,8 @@ class SoundResult:
     expected: str
     recognised: str | None  # None = o som não foi dito (ou o motor não diz o que ouviu)
     match: bool
-    accuracy: int | None = None  # 0–100, só nos motores que dão nota por som (Azure)
+    accuracy: int | None = None  # 0–100: nota do Azure, ou certeza do wav2vec2 de ter ouvido o som esperado
+    recognised_at: int | None = None  # posição do som reconhecido (para ir buscar a certeza do wav2vec2)
 
 
 def score_of(results: list[SoundResult]) -> int:
@@ -90,15 +108,16 @@ def compare(expected_ipa: str, recognised_ipa: str) -> tuple[list[SoundResult], 
         cost[0][j] = j
     for i in range(1, n + 1):
         for j in range(1, m + 1):
-            sub = 0 if e_n[i - 1] == r_n[j - 1] else 1
+            sub = 0 if same_sound(e_n[i - 1], r_n[j - 1]) else 1
             cost[i][j] = min(cost[i - 1][j] + 1, cost[i][j - 1] + 1, cost[i - 1][j - 1] + sub)
 
     # Recuar no caminho para saber o que aconteceu a cada som esperado
     results: list[SoundResult] = []
     i, j = n, m
     while i > 0:
-        if j > 0 and cost[i][j] == cost[i - 1][j - 1] + (0 if e_n[i - 1] == r_n[j - 1] else 1):
-            results.append(SoundResult(exp[i - 1], rec[j - 1], e_n[i - 1] == r_n[j - 1]))
+        same = j > 0 and same_sound(e_n[i - 1], r_n[j - 1])
+        if j > 0 and cost[i][j] == cost[i - 1][j - 1] + (0 if same else 1):
+            results.append(SoundResult(exp[i - 1], rec[j - 1], same, recognised_at=j - 1))
             i, j = i - 1, j - 1
         elif cost[i][j] == cost[i - 1][j] + 1:
             results.append(SoundResult(exp[i - 1], None, False))  # som em falta

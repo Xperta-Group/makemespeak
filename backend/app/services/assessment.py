@@ -13,6 +13,10 @@ classes) e escolhe-se no .env (ASSESSMENT_ENGINE):
              Dá uma nota 0–100 a cada som esperado, mas em pt-PT não diz que
              som foi dito em vez dele.
 - wav2vec2 → modelo local que reconhece os sons em IPA (sem custos, mas pesado).
+
+Com "azure", os sons isolados das Unidades 1 e 2 usam o método que os testes mostraram
+ser fiável para cada um (course.SOUND_CHECKS): o wav2vec2 (se estiver instalado) ou o Azure
+com outro texto; onde nenhum é fiável, uma avaliação aproximada que não impede de avançar.
 """
 from __future__ import annotations
 
@@ -21,6 +25,7 @@ import io
 import json
 import logging
 import re
+import threading
 import wave
 from dataclasses import dataclass
 from functools import lru_cache
@@ -29,7 +34,8 @@ from typing import Protocol
 import numpy as np
 
 from ..config import settings
-from .phonetics import SoundResult, compare, score_of, tokenize
+from .course import WAV2VEC2, sound_check
+from .phonetics import SoundResult, compare, normalize, same_sound, score_of, tokenize
 
 log = logging.getLogger(__name__)
 SAMPLE_RATE = 16_000
@@ -48,6 +54,8 @@ class Assessment:
     recognised: str  # o que o motor ouviu (IPA no wav2vec2, texto no Azure)
     sounds: list[SoundResult]  # um por som esperado
     score: int  # 0–100
+    # nenhum motor avalia este som com fiabilidade: a nota é indicativa e não impede de avançar
+    approximate: bool = False
 
 
 class AssessmentEngine(Protocol):
@@ -137,20 +145,57 @@ class Wav2Vec2Engine:
         # do_phonemize=False: só descodificamos, por isso não é preciso o eSpeak instalado
         self._tokenizer = Wav2Vec2PhonemeCTCTokenizer.from_pretrained(model_name, do_phonemize=False)
         self._model = Wav2Vec2ForCTC.from_pretrained(model_name).eval()
+        self._vocab = {i: t for t, i in self._tokenizer.get_vocab().items()}
+        self._blank = self._tokenizer.pad_token_id
 
     def assess(self, samples: np.ndarray, text: str, expected_ipa: str) -> Assessment:
-        recognised = self.recognise(samples)
-        sounds, score = compare(expected_ipa, recognised)
-        return Assessment(recognised, sounds, score)
+        return frames_assessment(self.probabilities(samples), self._vocab, self._blank, expected_ipa)
 
     def recognise(self, samples: np.ndarray) -> str:
+        return frames_assessment(self.probabilities(samples), self._vocab, self._blank, "").recognised
+
+    def probabilities(self, samples: np.ndarray) -> np.ndarray:
+        """Probabilidade de cada som do vocabulário em cada janela de 20 ms (janelas × vocabulário)."""
         import torch
 
         inputs = self._extractor(samples, sampling_rate=SAMPLE_RATE, return_tensors="pt")
         with torch.inference_mode():
-            logits = self._model(inputs.input_values).logits
-        ids = torch.argmax(logits, dim=-1)
-        return self._tokenizer.batch_decode(ids)[0]
+            logits = self._model(inputs.input_values).logits[0]
+        return logits.softmax(dim=-1).numpy()
+
+
+def frames_assessment(probs: np.ndarray, vocab: dict[int, str], blank_id: int, expected_ipa: str) -> Assessment:
+    """Lê a saída do wav2vec2: o som mais provável em cada janela dá o que se ouviu (descodificação
+    CTC) e, para cada som esperado, a nota é a certeza média do modelo de o ter ouvido nas janelas
+    em que reconheceu o som correspondente (0 se o som não se ouviu)."""
+    sounds_of = {i: [normalize(t) for t in tokenize(tok)] for i, tok in vocab.items()}
+    speech = [i for i, s in sounds_of.items() if s and i != blank_id]  # sem pad, separadores, etc.
+
+    # CTC: janelas seguidas com o mesmo som são um só som; o "branco" separa repetições
+    segments: list[tuple[int, list[int]]] = []
+    prev = None
+    for frame, i in enumerate(int(i) for i in probs.argmax(axis=1)):
+        if i != blank_id and sounds_of.get(i):
+            if i == prev:
+                segments[-1][1].append(frame)
+            else:
+                segments.append((i, [frame]))
+        prev = i
+    heard = [(tok, frames) for i, frames in segments for tok in tokenize(vocab[i])]
+    recognised = " ".join(tok for tok, _ in heard)
+
+    sounds, score = compare(expected_ipa, recognised)
+    speech_mass = probs[:, speech].sum(axis=1)
+    for s in sounds:
+        if s.recognised_at is None:
+            s.accuracy = 0
+            continue
+        want = normalize(s.expected)
+        ids = [i for i in speech if len(sounds_of[i]) == 1 and same_sound(want, sounds_of[i][0])]
+        frames = heard[s.recognised_at][1]
+        sure = probs[frames][:, ids].sum(axis=1) / np.maximum(speech_mass[frames], 1e-9)
+        s.accuracy = round(100 * float(sure.mean()))
+    return Assessment(recognised, sounds, score)
 
 
 class AzureSpeechEngine:
@@ -173,7 +218,7 @@ class AzureSpeechEngine:
         self._url = f"https://{region}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1"
         self._key = key
         self._language = language
-        self._threshold = threshold
+        self.threshold = threshold
 
     def assess(self, samples: np.ndarray, text: str, expected_ipa: str) -> Assessment:
         import httpx
@@ -207,7 +252,7 @@ class AzureSpeechEngine:
         if r.status_code != 200:
             log.warning("Azure Speech respondeu %s: %s", r.status_code, r.text[:500])
             raise AssessmentError("ENGINE_UNAVAILABLE", f"o Azure Speech respondeu {r.status_code}")
-        return azure_result(r.json(), expected_ipa, self._threshold)
+        return azure_result(r.json(), expected_ipa, self.threshold)
 
 
 def reference_text(text: str) -> str:
@@ -263,13 +308,68 @@ def spread(n: int, phonemes: list[float], fallback: float) -> list[float]:
     return [phonemes[min(m - 1, int((i + 0.5) * m / n))] for i in range(n)]
 
 
+class HybridEngine:
+    """Azure em tudo, exceto nos sons isolados que ele não avalia bem (course.SOUND_CHECKS).
+
+    O wav2vec2 só é carregado se for preciso e se estiver instalado; sem ele, esses sons
+    voltam ao Azure.
+    """
+
+    name = "azure+wav2vec2"
+
+    def __init__(self, azure: AzureSpeechEngine, wav2vec2_model: str):
+        self._azure = azure
+        self._model = wav2vec2_model
+        self._w2v: Wav2Vec2Engine | None = None
+        self._w2v_missing = False
+        self._lock = threading.Lock()
+
+    def wav2vec2(self) -> Wav2Vec2Engine | None:
+        with self._lock:  # dois pedidos ao mesmo tempo não carregam o modelo duas vezes
+            if self._w2v is None and not self._w2v_missing:
+                try:
+                    self._w2v = Wav2Vec2Engine(self._model)
+                except Exception as exc:  # torch em falta, sem rede para descarregar o modelo…
+                    log.warning("wav2vec2 indisponível, os sons isolados ficam com o Azure: %s", exc)
+                    self._w2v_missing = True
+            return self._w2v
+
+    def warm_up(self) -> None:
+        self.wav2vec2()
+
+    def assess(self, samples: np.ndarray, text: str, expected_ipa: str) -> Assessment:
+        check = sound_check(text, expected_ipa)
+        w2v = self.wav2vec2() if check.engine == WAV2VEC2 else None
+        if w2v is not None:
+            result = w2v.assess(samples, text, expected_ipa)
+        else:
+            result = self._azure.assess(samples, check.azure_text or text, expected_ipa)
+        result.approximate = check.approximate
+        # Sem áudio nem dados pessoais: só o que se ouviu, para afinar os métodos com vozes reais
+        log.info("Avaliação de %r (%s): ouvido %r, notas %s%s", text, w2v.name if w2v else "azure",
+                 result.recognised, [s.accuracy for s in result.sounds],
+                 " (aproximada)" if result.approximate else "")
+        return result
+
+
+def warm_up() -> None:
+    """Carrega já o motor (e o wav2vec2, se for usado), para a 1.ª avaliação não demorar."""
+    try:
+        engine = get_engine()
+        if hasattr(engine, "warm_up"):
+            engine.warm_up()
+    except AssessmentError as exc:
+        log.warning("Motor de avaliação indisponível: %s", exc)
+
+
 @lru_cache(maxsize=1)
 def get_engine() -> AssessmentEngine:
     if settings.assessment_engine == "azure":
-        return AzureSpeechEngine(
+        azure = AzureSpeechEngine(
             settings.azure_speech_key, settings.azure_speech_region,
             settings.azure_speech_language, settings.azure_match_threshold,
         )
+        return HybridEngine(azure, settings.wav2vec2_model)
     if settings.assessment_engine == "wav2vec2":
         return Wav2Vec2Engine(settings.wav2vec2_model)
     raise AssessmentError("ENGINE_UNAVAILABLE", f"motor desconhecido: {settings.assessment_engine}")

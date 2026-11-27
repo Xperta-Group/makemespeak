@@ -64,9 +64,16 @@ export const PASS_SCORE = 80;
               <div class="progress-bar"><span [style.width.%]="r.score"></span></div>
             </div>
 
+            @if (r.approximate && r.score < passScore) {
+              <p class="approximate" role="status">
+                A app ainda não consegue avaliar este som com rigor, por isso esta nota é só indicativa
+                e não te impede de avançar.
+              </p>
+            }
+
             @if (allowRetry() && !passed()) {
               <p class="must-retry" role="status">
-                Ainda não está certo. Vê a dica, ouve outra vez e tenta de novo.
+                Ainda não está certo. Vê a dica e tenta de novo.
               </p>
             }
 
@@ -179,6 +186,10 @@ export const PASS_SCORE = 80;
       margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; font-size: 0.9rem; text-align: center;
       background: color-mix(in srgb, var(--error) 12%, transparent); color: var(--text);
     }
+    .approximate {
+      margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; font-size: 0.9rem; text-align: center;
+      background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--text);
+    }
     .score { font-weight: 600; font-size: 0.95rem; margin: 6px 0 12px; display: flex; flex-direction: column; gap: 8px; }
     .score .progress-bar > span { background: var(--ok); }
     .score.perfect { color: var(--ok); font-size: 1.2rem; animation: pop 0.35s ease-out; }
@@ -222,6 +233,8 @@ export class Exercise implements OnDestroy {
   readonly assignmentId = input<number | null>(null);
   /** Nos testes não se repete (a nota conta a primeira tentativa). */
   readonly allowRetry = input(true);
+  /** Prática livre do administrador: avalia sem guardar nada. */
+  readonly practice = input(false);
   /** Emite a pontuação da última tentativa quando o aprendiz carrega em Continuar. */
   readonly done = output<number>();
 
@@ -241,8 +254,12 @@ export class Exercise implements OnDestroy {
   protected readonly target = computed(() => soundInfo(this.item().target_symbol));
   protected readonly error = computed(() => errorInfo(this.errorCode()));
   protected readonly passScore = PASS_SCORE;
-  /** A pronúncia conta como certa a partir de PASS_SCORE (a mesma nota que passa as lições). */
-  protected readonly passed = computed(() => (this.result()?.score ?? 0) >= PASS_SCORE);
+  /** A pronúncia conta como certa a partir de PASS_SCORE (a mesma nota que passa as lições),
+   *  ou sempre, nos sons que a app ainda não avalia com fiabilidade. */
+  protected readonly passed = computed(() => {
+    const r = this.result();
+    return !!r && (r.approximate || r.score >= PASS_SCORE);
+  });
   /** O motor deu uma nota por som (Azure) em vez de dizer que som ouviu (wav2vec2). */
   protected readonly graded = computed(() => this.result()?.sounds.some((s) => s.accuracy != null) ?? false);
   protected readonly correct = computed(() => this.result()?.sounds.filter((s) => s.match).length ?? 0);
@@ -303,7 +320,8 @@ export class Exercise implements OnDestroy {
       form.append('contentitem_id', String(this.item().contentitem_id));
       if (this.assignmentId() != null) form.append('assignment_id', String(this.assignmentId()));
       form.append('audio', wav, 'gravacao.wav');
-      const r = await firstValueFrom(this.http.post<AttemptResult>(`${API_URL}/attempts`, form));
+      const url = this.practice() ? `${API_URL}/admin/practice` : `${API_URL}/attempts`;
+      const r = await firstValueFrom(this.http.post<AttemptResult>(url, form));
       this.result.set(r);
       this.attempted.set(true);
       this.state.set('result');

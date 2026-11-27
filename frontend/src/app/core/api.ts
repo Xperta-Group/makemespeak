@@ -142,8 +142,11 @@ export interface LessonDetail {
 export interface SoundResult { expected: string; recognised: string | null; match: boolean; accuracy?: number | null }
 
 export interface AttemptResult {
-  attempt_id: number;
+  /** null na prática livre do administrador (não fica guardada). */
+  attempt_id: number | null;
   score: number;
+  /** Som que a app ainda não avalia com fiabilidade: a nota é indicativa e não impede de avançar. */
+  approximate?: boolean;
   expected_ipa: string;
   recognised_ipa: string;
   sounds: SoundResult[];

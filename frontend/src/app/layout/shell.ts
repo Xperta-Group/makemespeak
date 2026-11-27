@@ -30,13 +30,21 @@ const TUTOR_NAV: NavItem[] = [
   { path: '/perfil', label: 'Perfil', icon: 'user' },
 ];
 
+/** Administrador: experimenta qualquer exercício e mantém o catálogo. */
+const ADMIN_NAV: NavItem[] = [
+  { path: '/admin/praticar', label: 'Praticar', icon: 'mic' },
+  { path: '/ipa', label: 'IPA', glyph: 'ə' },
+  { path: '/admin/catalogo', label: 'Catálogo', icon: 'list' },
+  { path: '/perfil', label: 'Perfil', icon: 'user' },
+];
+
 @Component({
   selector: 'mms-shell',
   imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon],
   template: `
     <main><router-outlet /></main>
     <nav aria-label="Navegação principal">
-      <div class="brand"><span class="logo ipa">ə</span> MakeMeSpeak</div>
+      <div class="brand"><img class="logo" src="icons/logo.png?v=2" alt="" width="40" height="40" /> MakeMeSpeak</div>
       <div class="inner">
         @for (item of nav(); track item.path) {
           <a [routerLink]="item.path" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
@@ -98,10 +106,7 @@ const TUTOR_NAV: NavItem[] = [
         display: flex; align-items: center; gap: 10px; padding: 0 8px;
         font-weight: 700; font-size: 1.15rem; color: var(--text);
       }
-      :host-context(html:not(.phone-preview)) .logo {
-        width: 40px; height: 40px; border-radius: 12px; background: var(--u1); color: #fff;
-        display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: 700;
-      }
+      :host-context(html:not(.phone-preview)) .logo { width: 40px; height: 40px; display: block; }
       :host-context(html:not(.phone-preview)) .inner { flex-direction: column; align-items: stretch; justify-content: flex-start; height: auto; gap: 6px; margin: 0; }
       :host-context(html:not(.phone-preview)) a {
         flex: none; flex-direction: row; gap: 12px; padding: 6px 8px; border-radius: 14px;
@@ -115,7 +120,8 @@ const TUTOR_NAV: NavItem[] = [
 })
 export class Shell {
   private readonly modeService = inject(ModeService);
-  protected readonly nav = computed(() =>
-    this.modeService.mode() === 'tutor' ? TUTOR_NAV : LEARNER_NAV,
-  );
+  protected readonly nav = computed(() => {
+    const mode = this.modeService.mode();
+    return mode === 'admin' ? ADMIN_NAV : mode === 'tutor' ? TUTOR_NAV : LEARNER_NAV;
+  });
 }

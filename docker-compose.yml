@@ -1,5 +1,5 @@
 # MakeMeSpeak completo: PostgreSQL + API + app.
-#   docker compose up -d --build     → app em http://localhost:8080
+#   docker compose up -d --build     → app em http://localhost:8080 (1.º arranque descarrega ~1,2 GB)
 #   docker compose up -d db          → só a base de dados (para correr a API com uvicorn)
 # A configuração (chave do Azure Speech, JWT_SECRET, admin…) vem de backend/.env.
 
@@ -22,7 +22,12 @@ services:
     restart: unless-stopped
 
   api:
-    build: ./backend
+    build:
+      context: ./backend
+      args:
+        # motor local para os sons isolados (Unidades 1 e 2); o modelo (~1,2 GB) é
+        # descarregado no 1.º arranque para o volume apidata e fica lá guardado
+        WITH_WAV2VEC2: "true"
     env_file:
       - path: backend/.env
         required: false

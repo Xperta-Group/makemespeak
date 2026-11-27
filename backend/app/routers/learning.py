@@ -64,6 +64,46 @@ def get_lesson(lesson_id: int, learner: Learner = Depends(current_learner), db: 
     }
 
 
+async def assess_upload(item: ContentItem, audio: UploadFile) -> assessment.Assessment:
+    """Lê a gravação, verifica-a e avalia-a. O áudio só vive em memória durante o pedido (SRS)."""
+    data = await audio.read(MAX_UPLOAD + 1)
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "Gravação demasiado grande")
+    samples = assessment.read_wav(data)
+    del data
+    try:
+        # FR-03: a app para a gravação no limite; aqui só se recusa o que passar dele (com folga)
+        limit = max_recording_seconds(item.item_text, item.content_type)
+        seconds = len(samples) / assessment.SAMPLE_RATE
+        if seconds > limit + RECORDING_TOLERANCE_SECONDS:
+            raise assessment.AssessmentError("TOO_LONG", f"gravação com {seconds:.1f} s (máx. {limit} s)")
+        assessment.check_audio(samples)
+        # o motor demora (modelo local ou pedido ao Azure): corre fora do ciclo de eventos
+        engine = await run_in_threadpool(assessment.get_engine)
+        return await run_in_threadpool(engine.assess, samples, item.item_text, item.expected_ipa)
+    finally:
+        samples = None  # descartar o áudio (SRS: nunca guardar)
+
+
+def assessment_error(exc: assessment.AssessmentError) -> JSONResponse:
+    status = 503 if exc.code == "ENGINE_UNAVAILABLE" else 422
+    return JSONResponse({"code": exc.code, "detail": str(exc)}, status_code=status)
+
+
+def attempt_response(attempt_id: int | None, item: ContentItem, result: assessment.Assessment) -> dict:
+    return {
+        "attempt_id": attempt_id,
+        "score": result.score,  # nota medida (nos sons aproximados, a guardada é pelo menos PASS_MARK)
+        "approximate": result.approximate,
+        "expected_ipa": item.expected_ipa,
+        "recognised_ipa": result.recognised,
+        "sounds": [
+            {"expected": s.expected, "recognised": s.recognised, "match": s.match, "accuracy": s.accuracy}
+            for s in result.sounds
+        ],
+    }
+
+
 @router.post("/attempts")
 async def create_attempt(
     contentitem_id: int = Form(...),
@@ -83,28 +123,15 @@ async def create_attempt(
     elif not item_unlocked(db, learner, item):
         raise HTTPException(403, "Este exercício ainda está bloqueado")
 
-    data = await audio.read(MAX_UPLOAD + 1)  # o áudio só vive nesta variável (nunca é guardado)
-    if len(data) > MAX_UPLOAD:
-        raise HTTPException(413, "Gravação demasiado grande")
     try:
-        samples = assessment.read_wav(data)
-        del data
-        # FR-03: a app para a gravação no limite; aqui só se recusa o que passar dele (com folga)
-        limit = max_recording_seconds(item.item_text, item.content_type)
-        seconds = len(samples) / assessment.SAMPLE_RATE
-        if seconds > limit + RECORDING_TOLERANCE_SECONDS:
-            raise assessment.AssessmentError("TOO_LONG", f"gravação com {seconds:.1f} s (máx. {limit} s)")
-        assessment.check_audio(samples)
-        # o motor demora (modelo local ou pedido ao Azure): corre fora do ciclo de eventos
-        engine = await run_in_threadpool(assessment.get_engine)
-        result = await run_in_threadpool(engine.assess, samples, item.item_text, item.expected_ipa)
+        result = await assess_upload(item, audio)
     except assessment.AssessmentError as exc:
-        status = 503 if exc.code == "ENGINE_UNAVAILABLE" else 422
-        return JSONResponse({"code": exc.code, "detail": str(exc)}, status_code=status)
-    finally:
-        samples = None  # descartar o áudio (SRS: nunca guardar)
+        return assessment_error(exc)
 
     sounds, score, recognised = result.sounds, result.score, result.recognised
+    # Som que nenhum motor avalia com fiabilidade: mostra-se a nota medida, mas a tentativa
+    # conta como passada para o aprendiz não ficar preso a uma nota aleatória.
+    counted = max(score, PASS_MARK) if result.approximate else score
 
     symbols = {s.symbol_char: s.ipa_symbol_id for s in db.scalars(select(IpaSymbol))}
 
@@ -119,7 +146,7 @@ async def create_attempt(
         return symbols[ch]
 
     attempt = Attempt(learner_id=learner.user_id, contentitem_id=item.contentitem_id,
-                      recognised_ipa=recognised, score=score)
+                      recognised_ipa=recognised, score=counted)
     for pos, s in enumerate(sounds, start=1):
         attempt.sounds.append(AttemptSoundDetail(
             sequence_order=pos, is_match=s.match,
@@ -127,21 +154,12 @@ async def create_attempt(
         ))
     db.add(attempt)
     if assignment is not None:
-        assignment.best_score = max(assignment.best_score or 0, score)
-        if assignment.completed_at is None and score >= PASS_MARK:
+        assignment.best_score = max(assignment.best_score or 0, counted)
+        if assignment.completed_at is None and counted >= PASS_MARK:
             assignment.completed_at = datetime.now(timezone.utc)
     db.commit()
 
-    return {
-        "attempt_id": attempt.attempt_id,
-        "score": score,
-        "expected_ipa": item.expected_ipa,
-        "recognised_ipa": recognised,
-        "sounds": [
-            {"expected": s.expected, "recognised": s.recognised, "match": s.match, "accuracy": s.accuracy}
-            for s in sounds
-        ],
-    }
+    return attempt_response(attempt.attempt_id, item, result)
 
 
 @router.post("/lessons/{lesson_id}/complete")

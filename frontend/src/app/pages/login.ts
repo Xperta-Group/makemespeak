@@ -12,7 +12,7 @@ import { PasswordField } from '../shared/password-field';
   template: `
     <form class="screen" (ngSubmit)="submit()">
       <div class="brand">
-        <div class="logo ipa" aria-hidden="true">ə</div>
+        <img class="logo" src="icons/logo.png?v=2" alt="" width="96" height="96" />
         <div class="name">MakeMeSpeak</div>
         <div class="tag">Aprende a dizer cada som do português.</div>
       </div>
@@ -31,11 +31,7 @@ import { PasswordField } from '../shared/password-field';
   `,
   styles: `
     .brand { display: flex; flex-direction: column; align-items: center; text-align: center; margin: 28px 0 24px; }
-    .logo {
-      width: 96px; height: 96px; border-radius: 28px; background: var(--u1); color: var(--on-unit);
-      display: flex; align-items: center; justify-content: center; font-size: 4rem; font-weight: 700; line-height: 1;
-      box-shadow: 0 6px 0 color-mix(in srgb, var(--u1) 55%, black);
-    }
+    .logo { width: 96px; height: 96px; display: block; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.25)); }
     .name { font-size: 1.6rem; font-weight: 700; margin-top: 14px; }
     .tag { color: var(--text-muted); font-size: 0.95rem; }
   `,
@@ -53,7 +49,7 @@ export class LoginPage {
     this.busy.set(true);
     try {
       await this.auth.login(this.email, this.password);
-      this.router.navigateByUrl(this.auth.mode() === 'tutor' ? '/tutor' : '/inicio');
+      this.router.navigateByUrl(this.auth.homePath());
     } catch (e) {
       this.error.set(errorMessage(e));
     } finally {

@@ -83,7 +83,8 @@ async def _azure(text: str, voice: str, rate: str, ipa: str | None = None) -> by
         f"<speak version='1.0' xml:lang='{lang}'><voice name='{voice}'>"
         f"<prosody rate='{rate}'>{body}</prosody></voice></speak>"
     )
-    async with httpx.AsyncClient(timeout=20) as client:
+    # Só IPv4: no Docker, procurar o endereço IPv6 do Azure demora ~4 s e falha
+    async with httpx.AsyncClient(timeout=20, transport=httpx.AsyncHTTPTransport(local_address="0.0.0.0")) as client:
         r = await client.post(
             f"https://{settings.azure_speech_region}.tts.speech.microsoft.com/cognitiveservices/v1",
             headers={

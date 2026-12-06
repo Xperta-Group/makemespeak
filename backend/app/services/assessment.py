@@ -27,6 +27,7 @@ import logging
 import re
 import threading
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Protocol
@@ -35,7 +36,7 @@ import numpy as np
 
 from ..config import settings
 from .course import WAV2VEC2, sound_check
-from .phonetics import SoundResult, compare, normalize, same_sound, score_of, tokenize
+from .phonetics import SoundResult, compare, normalize, recognition_uncertain, same_sound, score_of, tokenize
 
 log = logging.getLogger(__name__)
 SAMPLE_RATE = 16_000
@@ -217,6 +218,7 @@ class AzureSpeechEngine:
             )
         self._url = f"https://{region}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1"
         self._key = key
+        self._http = azure_http_client()
         self._language = language
         self.threshold = threshold
 
@@ -240,7 +242,7 @@ class AzureSpeechEngine:
             "Pronunciation-Assessment": base64.b64encode(json.dumps(config).encode()).decode(),
         }
         try:
-            r = httpx.post(
+            r = self._http.post(
                 self._url, params={"language": self._language, "format": "detailed"},
                 headers=headers, content=to_wav(samples), timeout=30,
             )
@@ -253,6 +255,20 @@ class AzureSpeechEngine:
             log.warning("Azure Speech respondeu %s: %s", r.status_code, r.text[:500])
             raise AssessmentError("ENGINE_UNAVAILABLE", f"o Azure Speech respondeu {r.status_code}")
         return azure_result(r.json(), expected_ipa, self.threshold)
+
+
+def azure_http_client():
+    """Ligação ao Azure reaproveitada entre pedidos e só por IPv4.
+
+    No Docker, procurar o endereço IPv6 do Azure demorava ~4 s e falhava, em cada pedido
+    (o IPv4 responde em milissegundos); e abrir uma ligação nova custa mais um handshake TLS.
+    """
+    import httpx
+
+    return httpx.Client(
+        transport=httpx.HTTPTransport(local_address="0.0.0.0", retries=1),
+        limits=httpx.Limits(keepalive_expiry=120),
+    )
 
 
 def reference_text(text: str) -> str:
@@ -335,7 +351,12 @@ class HybridEngine:
             return self._w2v
 
     def warm_up(self) -> None:
-        self.wav2vec2()
+        w2v = self.wav2vec2()
+        if w2v is not None:
+            # A 1.ª passagem pelo modelo é muito mais lenta (~9 s contra ~1 s): fazê-la já,
+            # com meio segundo de silêncio, para não ser o aprendiz a esperar por ela
+            w2v.recognise(np.zeros(SAMPLE_RATE // 2, dtype=np.float32))
+            log.info("wav2vec2 pronto")
 
     def assess(self, samples: np.ndarray, text: str, expected_ipa: str) -> Assessment:
         check = sound_check(text, expected_ipa)
@@ -343,13 +364,46 @@ class HybridEngine:
         if w2v is not None:
             result = w2v.assess(samples, text, expected_ipa)
         else:
+            # O Azure só dá notas; o wav2vec2 diz que som ouviu em cada posição.
+            # Os dois correm ao mesmo tempo: enquanto se espera pelo Azure, o modelo local trabalha.
+            heard = _POOL.submit(recognise_safely, self.wav2vec2(), samples)
             result = self._azure.assess(samples, check.azure_text or text, expected_ipa)
+            heard_by(heard.result(), expected_ipa, result)
         result.approximate = check.approximate
+        for s in result.sounds:
+            s.uncertain = recognition_uncertain(s.expected)
         # Sem áudio nem dados pessoais: só o que se ouviu, para afinar os métodos com vozes reais
         log.info("Avaliação de %r (%s): ouvido %r, notas %s%s", text, w2v.name if w2v else "azure",
                  result.recognised, [s.accuracy for s in result.sounds],
                  " (aproximada)" if result.approximate else "")
         return result
+
+
+_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="wav2vec2")
+
+
+def recognise_safely(w2v: Wav2Vec2Engine | None, samples: np.ndarray) -> str | None:
+    """O que o wav2vec2 ouviu, ou None se não estiver disponível ou falhar
+    (nunca estraga a avaliação do Azure por causa disto)."""
+    if w2v is None:
+        return None
+    try:
+        return w2v.recognise(samples)
+    except Exception as exc:
+        log.warning("wav2vec2 falhou ao reconhecer os sons: %s", exc)
+        return None
+
+
+def heard_by(recognised: str | None, expected_ipa: str, result: Assessment) -> None:
+    """Junta à avaliação do Azure o som que o wav2vec2 ouviu em cada posição (só para mostrar;
+    a nota e o certo/errado continuam a ser do Azure)."""
+    if recognised is None:
+        return
+    heard, _ = compare(expected_ipa, recognised)
+    if len(heard) != len(result.sounds):
+        return
+    for s, h in zip(result.sounds, heard):
+        s.recognised = normalize(h.recognised) if h.recognised else None
 
 
 def warm_up() -> None:

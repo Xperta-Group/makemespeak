@@ -98,7 +98,8 @@ def attempt_response(attempt_id: int | None, item: ContentItem, result: assessme
         "expected_ipa": item.expected_ipa,
         "recognised_ipa": result.recognised,
         "sounds": [
-            {"expected": s.expected, "recognised": s.recognised, "match": s.match, "accuracy": s.accuracy}
+            {"expected": s.expected, "recognised": s.recognised, "match": s.match, "accuracy": s.accuracy,
+             "uncertain": s.uncertain}
             for s in result.sounds
         ],
     }

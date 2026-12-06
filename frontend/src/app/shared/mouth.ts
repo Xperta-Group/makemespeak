@@ -155,13 +155,19 @@ interface FrontPose {
   rounded: boolean;
   tongue: 'low' | 'tip-up' | 'mid-up' | 'hidden';
   nasal: boolean;
+  teeth?: boolean;         // false: os lábios tapam os dentes
 }
 
 function frontPose(f: Features): FrontPose {
   if (f.kind === 'vowel') {
+    if (f.rounded) {
+      // Lábios arredondados e projetados: abertura pequena e redonda, os lábios tapam os dentes
+      const h = { close: 8, 'close-mid': 13, mid: 16, 'open-mid': 22, open: 26 }[f.height];
+      return { w: h + 10, h, lips: 'open', rounded: true, tongue: h >= 13 ? 'low' : 'hidden', nasal: f.nasal, teeth: false };
+    }
     const h = { close: 6, 'close-mid': 12, mid: 18, 'open-mid': 26, open: 34 }[f.height];
-    const w = f.rounded ? 22 + h * 0.6 : f.backness === 'front' ? 84 : 66;
-    return { w, h, lips: 'open', rounded: f.rounded, tongue: h >= 12 ? 'low' : 'hidden', nasal: f.nasal };
+    const w = f.backness === 'front' ? 84 : 66;
+    return { w, h, lips: 'open', rounded: false, tongue: h >= 12 ? 'low' : 'hidden', nasal: f.nasal };
   }
   const nasal = f.manner === 'nasal';
   const closure = f.manner === 'stop' || nasal || f.manner === 'lateral' || f.manner === 'tap';
@@ -229,8 +235,8 @@ function frontGeometry(p: FrontPose) {
     opening, upperLip, lowerLip, tongue,
     lipLine: closed ? `M ${L} ${CY} C ${CX - half * 0.4} ${CY + 1.5}, ${CX + half * 0.4} ${CY + 1.5}, ${R} ${CY}` : null,
     highlight: { cx: CX, cy: (ld ? lTop + 4 : bot + tL * 0.45), rx: half * 0.35, ry: ld ? 1.5 : tL * 0.18 },
-    upperTeeth: ld ? { x: CX - 15, y: CY - 3, w: 30, h: 8 } : h > 3 ? { x: CX - teethW / 2, y: top - 2, w: teethW, h: Math.min(9, h * 0.45 + 3) } : null,
-    lowerTeeth: h >= 14 ? { x: CX - teethW / 2 + 4, y: bot - 5, w: teethW - 8, h: 5 } : null,
+    upperTeeth: ld ? { x: CX - 15, y: CY - 3, w: 30, h: 8 } : h > 3 && p.teeth !== false ? { x: CX - teethW / 2, y: top - 2, w: teethW, h: Math.min(9, h * 0.45 + 3) } : null,
+    lowerTeeth: h >= 14 && p.teeth !== false ? { x: CX - teethW / 2 + 4, y: bot - 5, w: teethW - 8, h: 5 } : null,
     corners: [L, R],
   };
 }

@@ -126,7 +126,7 @@ def test_path_and_lesson_flow(client):
     r = attempt(client, h, item["contentitem_id"], "ɐ")
     assert r.status_code == 200
     body = r.json()
-    assert body["score"] == 0 and body["sounds"][0] == {"expected": "a", "recognised": "ɐ", "match": False, "accuracy": None}
+    assert body["score"] == 0 and body["sounds"][0] == {"expected": "a", "recognised": "ɐ", "match": False, "accuracy": None, "uncertain": False}
     for it in lesson["items"]:
         assert attempt(client, h, it["contentitem_id"], " ".join(it["sounds"])).json()["score"] == 100
 

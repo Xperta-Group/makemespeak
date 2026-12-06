@@ -16,7 +16,7 @@ class FakeAzure:
 
     def assess(self, samples, text, expected_ipa):
         self.calls.append(text)
-        sounds = [SoundResult(e, None, self.accuracy >= 60, self.accuracy) for e in compare(expected_ipa, "")[0]]
+        sounds = [SoundResult(e.expected, None, self.accuracy >= 60, self.accuracy) for e in compare(expected_ipa, "")[0]]
         return Assessment(text, sounds, score_of(sounds))
 
 
@@ -133,3 +133,18 @@ def test_ch_variants_and_tone_numbers():
     assert compare("/sa/", "ɕ a")[1] == 50      # e um "ch" não passa por "s"
     r = frames_assessment(frames({7: 0.5, 8: 0.4}, {9: 0.9}), {**VOCAB, 7: "ɕ", 8: "ʃ", 9: "5"}, 0, "/ʃ/")
     assert r.recognised == "ɕ" and r.sounds[0].match and r.sounds[0].accuracy == 100
+
+
+def test_azure_result_shows_what_wav2vec2_heard():
+    # "ara" dito como "ala": a nota é do Azure, o som ouvido vem do wav2vec2
+    e = engine(FakeAzure(), FakeWav2Vec2("a l a"))
+    r = e.assess(AUDIO, "ara", "/ˈaɾɐ/")
+    assert [s.recognised for s in r.sounds] == ["a", "l", "a"]
+    assert [s.accuracy for s in r.sounds] == [90, 90, 90]
+    # /ɐ/ é uma vogal que o wav2vec2 ainda não distingue bem: o som ouvido é só indicativo
+    assert [s.uncertain for s in r.sounds] == [False, False, True]
+
+
+def test_azure_result_without_wav2vec2_has_no_heard_sound():
+    r = engine(FakeAzure(), None).assess(AUDIO, "gato", "/ˈɡatu/")
+    assert all(s.recognised is None for s in r.sounds)

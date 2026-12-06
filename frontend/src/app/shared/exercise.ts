@@ -48,21 +48,34 @@ export const PASS_SCORE = 80;
             <div class="label">{{ graded() ? 'Como soou' : 'Disseste' }}</div>
             <div class="sounds">
               @for (s of r.sounds; track $index) {
-                <span class="chip ipa" [class.ok]="s.match" [class.bad]="!s.match">
-                  @if (s.accuracy != null) { {{ s.accuracy }}% } @else { {{ s.recognised ?? '–' }} }
-                  <mms-icon class="mark" [name]="s.match ? 'check' : 'x'" [size]="11" [stroke]="3.5" />
+                <span class="sound">
+                  <span class="chip ipa" [class.ok]="s.match" [class.bad]="!s.match">
+                    @if (s.accuracy != null) { {{ s.accuracy }}% } @else { {{ s.recognised ?? '–' }} }
+                    <mms-icon class="mark" [name]="s.match ? 'check' : 'x'" [size]="11" [stroke]="3.5" />
+                  </span>
+                  @if (s.accuracy != null) {
+                    <span class="heard" [attr.title]="s.uncertain ? 'Em desenvolvimento: a app ainda não reconhece bem este som' : null">
+                      ouvi: <span class="ipa">{{ s.recognised ?? '–' }}</span>@if (s.uncertain && s.recognised) {<sup>*</sup>}
+                    </span>
+                  }
                 </span>
               }
             </div>
+            @if (uncertain()) {
+              <p class="dev-note">* Em desenvolvimento: a app ainda não distingue bem estas vogais,
+                por isso o som que diz ter ouvido pode não estar certo. A percentagem continua a valer.</p>
+            }
 
-            <div class="score" [class.perfect]="r.score === 100">
-              @if (r.score === 100) {
-                <mms-icon name="check" [size]="18" [stroke]="3" /> Perfeito!
-              } @else {
-                {{ correct() }} de {{ r.sounds.length }} sons certos
-              }
-              <div class="progress-bar"><span [style.width.%]="r.score"></span></div>
-            </div>
+            @if (level(); as lv) {
+              <div class="score" [class]="'score ' + lv.cls">
+                <div class="level">
+                  @if (lv.cls === 'perfect') { <mms-icon name="check" [size]="18" [stroke]="3" /> }
+                  {{ lv.label }} <span class="pct">{{ quality() }}%</span>
+                </div>
+                <div class="muted count">{{ correct() }} de {{ r.sounds.length }} sons certos</div>
+                <div class="progress-bar"><span [style.width.%]="quality()"></span></div>
+              </div>
+            }
 
             @if (r.approximate && r.score < passScore) {
               <p class="approximate" role="status">
@@ -82,7 +95,10 @@ export const PASS_SCORE = 80;
                 <div class="hint-title">
                   <mms-icon name="x" [size]="14" [stroke]="3" />
                   <span class="ipa">/{{ h.expected }}/</span>
-                  @if (h.recognised) { <span class="muted">— disseste <span class="ipa">/{{ h.recognised }}/</span></span> }
+                  @if (h.recognised && !h.uncertain) {
+                    <span class="muted">— soou a <span class="ipa">/{{ h.recognised }}/</span>
+                      @if (h.accuracy != null) { ({{ h.accuracy }}%) }</span>
+                  }
                   @else if (h.accuracy != null) {
                     <span class="muted">— {{ h.accuracy < 20 ? 'quase não se ouviu' : 'ainda não soou bem' }} ({{ h.accuracy }}%)</span>
                   }
@@ -173,6 +189,10 @@ export const PASS_SCORE = 80;
       position: relative; min-width: 38px; height: 44px; padding: 0 8px; border-radius: 12px; background: var(--surface);
       display: inline-flex; align-items: center; justify-content: center; font-size: 1.25rem; font-weight: 700;
     }
+    .sound { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
+    .heard { font-size: 0.75rem; color: var(--text-muted); }
+    .heard .ipa { font-weight: 700; color: var(--text); }
+    .dev-note { margin: 0 0 12px; font-size: 0.75rem; color: var(--text-muted); }
     .chip .mark {
       position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; border-radius: 50%;
       align-items: center; justify-content: center; color: #fff;
@@ -182,17 +202,18 @@ export const PASS_SCORE = 80;
     .chip.bad { background: var(--error-bg); color: var(--error); box-shadow: inset 0 0 0 2px var(--error); }
     .chip.bad .mark { background: var(--error); }
     .chip:not(.ok):not(.bad) .mark { display: none; }
-    .must-retry {
-      margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; font-size: 0.9rem; text-align: center;
-      background: color-mix(in srgb, var(--error) 12%, transparent); color: var(--text);
-    }
-    .approximate {
-      margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; font-size: 0.9rem; text-align: center;
-      background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--text);
-    }
+    .must-retry, .approximate { margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; font-size: 0.9rem; text-align: center; color: var(--text); }
+    .must-retry { background: color-mix(in srgb, var(--error) 12%, transparent); }
+    .approximate { background: color-mix(in srgb, var(--primary) 10%, transparent); }
     .score { font-weight: 600; font-size: 0.95rem; margin: 6px 0 12px; display: flex; flex-direction: column; gap: 8px; }
-    .score .progress-bar > span { background: var(--ok); }
-    .score.perfect { color: var(--ok); font-size: 1.2rem; animation: pop 0.35s ease-out; }
+    .score { --l: var(--ok); }
+    .bad { --l: var(--error); }
+    .enough { --l: var(--warn); }
+    .level { display: flex; align-items: center; gap: 6px; color: var(--l); font-size: 1.2rem; }
+    .pct { opacity: 0.8; }
+    .count { font-weight: 500; }
+    .score .progress-bar > span { background: var(--l); }
+    .perfect .level { animation: pop 0.35s ease-out; }
     @keyframes pop { 0% { transform: scale(0.85); opacity: 0; } 70% { transform: scale(1.05); } 100% { transform: scale(1); opacity: 1; } }
     .hint { border-left: 4px solid var(--error); }
     .hint-title { display: flex; align-items: center; gap: 6px; font-weight: 700; flex-wrap: wrap; }
@@ -263,6 +284,26 @@ export class Exercise implements OnDestroy {
   /** O motor deu uma nota por som (Azure) em vez de dizer que som ouviu (wav2vec2). */
   protected readonly graded = computed(() => this.result()?.sounds.some((s) => s.accuracy != null) ?? false);
   protected readonly correct = computed(() => this.result()?.sounds.filter((s) => s.match).length ?? 0);
+  /** Algum som cujo som ouvido ainda não é fiável (mostra o aviso "em desenvolvimento"). */
+  protected readonly uncertain = computed(() => this.result()?.sounds.some((s) => s.uncertain && s.recognised) ?? false);
+  /** Qualidade da pronúncia (0–100): média das notas de cada som. Um som sem nota
+   *  conta 100 se estiver certo e 0 se estiver errado. Só serve para a mensagem do resultado;
+   *  a regra para avançar continua a ser PASS_SCORE sobre a nota do exercício. */
+  protected readonly quality = computed(() => {
+    const sounds = this.result()?.sounds ?? [];
+    if (!sounds.length) return 0;
+    const sum = sounds.reduce((acc, s) => acc + (s.accuracy ?? (s.match ? 100 : 0)), 0);
+    return Math.round(sum / sounds.length);
+  });
+  /** Nível mostrado no fim do exercício. */
+  protected readonly level = computed(() => {
+    if (!this.result()) return null;
+    const q = this.quality();
+    if (q >= 90) return { label: 'Perfeito!', cls: 'perfect' };
+    if (q >= 75) return { label: 'Bom', cls: 'good' };
+    if (q >= 55) return { label: 'Suficiente', cls: 'enough' };
+    return { label: 'Mau', cls: 'bad' };
+  });
   /** Segundos que faltam até a gravação parar sozinha (FR-03). */
   protected readonly remaining = computed(() => Math.max(0, this.item().max_seconds - this.elapsed()));
   /** Uma dica por som errado (no máximo 2, para não sobrecarregar). */

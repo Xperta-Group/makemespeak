@@ -84,6 +84,17 @@ class SoundResult:
     match: bool
     accuracy: int | None = None  # 0–100: nota do Azure, ou certeza do wav2vec2 de ter ouvido o som esperado
     recognised_at: int | None = None  # posição do som reconhecido (para ir buscar a certeza do wav2vec2)
+    uncertain: bool = False  # o motor ainda não reconhece bem este som: "recognised" pode estar errado
+
+
+# Vogais que o wav2vec2 não distingue bem (testes de 2026-11-26): é/ê/â/ẽ saem todas "e",
+# ó sai "ɑ", ã sai "ɛ", õ sai "a", o "e" mudo não sai e o ĩ sai "i n". O som que ele diz
+# ter ouvido nestas vogais é só indicativo.
+UNRELIABLE_RECOGNITION = {"ɛ", "e", "ɐ", "ɨ", "ɔ", "ɐ̃", "ẽ", "ĩ", "õ", "ũ"}
+
+
+def recognition_uncertain(expected: str) -> bool:
+    return normalize(expected) in UNRELIABLE_RECOGNITION
 
 
 def score_of(results: list[SoundResult]) -> int:

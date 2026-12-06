@@ -153,7 +153,7 @@ export function describe(f: Features): string[] {
     const b: Record<Backness, string> = { front: 'Língua à frente', central: 'Língua ao meio', back: 'Língua atrás' };
     return [
       h[f.height], b[f.backness],
-      f.rounded ? 'Lábios arredondados' : 'Lábios esticados',
+      f.rounded ? 'Lábios arredondados' : f.backness === 'front' ? 'Lábios esticados' : 'Lábios relaxados',
       f.nasal ? 'Ar pela boca e pelo nariz' : 'Ar só pela boca',
     ];
   }

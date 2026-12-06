@@ -138,8 +138,11 @@ export interface LessonDetail {
   items: Item[];
 }
 
-/** recognised: som ouvido (wav2vec2). accuracy: nota 0–100 do som (Azure, que não diz o que ouviu). */
-export interface SoundResult { expected: string; recognised: string | null; match: boolean; accuracy?: number | null }
+/** recognised: som ouvido (wav2vec2). accuracy: nota 0–100 do som.
+ *  uncertain: a app ainda não reconhece bem este som, por isso "recognised" é só indicativo. */
+export interface SoundResult {
+  expected: string; recognised: string | null; match: boolean; accuracy?: number | null; uncertain?: boolean;
+}
 
 export interface AttemptResult {
   /** null na prática livre do administrador (não fica guardada). */

@@ -1,25 +1,9 @@
 # MakeMeSpeak
-
 App de treino de pronúncia em **português europeu**, ao estilo do Duolingo, que usa o Alfabeto Fonético Internacional (IPA).
 O aprendiz ouve a pronúncia certa, grava-se a dizer o som, a palavra ou a frase, e a app diz-lhe, som a som, o que correu bem e o que tem de melhorar.
 
-## Índice
-
-- [Tecnologias](#tecnologias)
-- [Como funciona](#como-funciona)
-- [Avaliação da pronúncia](#avaliação-da-pronúncia)
-- [Arranque rápido (Docker)](#arranque-rápido-docker)
-- [Desenvolvimento](#desenvolvimento)
-- [Experimentar no telemóvel](#experimentar-no-telemóvel)
-- [Configuração (`backend/.env`)](#configuração-backendenv)
-- [Estrutura do projeto](#estrutura-do-projeto)
-- [Estado atual e trabalho por fazer](#estado-atual-e-trabalho-por-fazer)
-- [Decisões das reuniões](#decisões-das-reuniões)
-- [Alterações ao modelo de dados](#alterações-ao-modelo-de-dados)
-- [Créditos](#créditos)
 
 ## Tecnologias
-
 | Parte | Tecnologia | Onde |
 |---|---|---|
 | Frontend | Angular 20 + TypeScript (PWA) | `frontend/` |
@@ -29,10 +13,9 @@ O aprendiz ouve a pronúncia certa, grava-se a dizer o som, a palavra ou a frase
 | Voz de referência | Azure Speech, voz `pt-PT-RaquelNeural` (edge-tts sem chave) | `backend/app/routers/tts.py` |
 | Instalação | Docker Compose: PostgreSQL + API + nginx a servir a app | `docker-compose.yml` |
 
+
 ## Como funciona
-
 ### Percurso do aprendiz
-
 O percurso é igual para todos (ata 3) e tem 4 unidades: **Vogais → Consoantes → Palavras → Frases**.
 
 - Cada unidade tem várias lições e termina com um **teste geral**.
@@ -42,7 +25,6 @@ O percurso é igual para todos (ata 3) e tem 4 unidades: **Vogais → Consoantes
 - Na **Unidade 1**, cada som novo aparece primeiro num cartão com o símbolo, a explicação e o **diagrama da boca**. A voz diz **só o som**, sem palavra-exemplo (precisa do Azure; com o edge-tts ouve-se o texto).
 
 ### Exercício
-
 1. Toca-se em gravar, diz-se o som, a palavra ou a frase e toca-se em parar.
 2. A gravação para sozinha no limite do SRS (FR-03): 2 s para um som; 1 s por letra numa palavra ou frase (mínimo 2 s, máximo 10 s).
 3. O áudio é convertido no dispositivo para WAV mono a 16 kHz, avaliado e **descartado**: nunca é guardado em disco nem na base de dados (SRS).
@@ -54,18 +36,16 @@ O percurso é igual para todos (ata 3) e tem 4 unidades: **Vogais → Consoantes
 6. Nos sons que a app ainda não avalia com fiabilidade, o aprendiz é avisado e pode **avançar sem que isso prejudique a nota final**.
 
 ### Contas e modos
-
 - **Aprendiz e tutor são modos da mesma conta** (ata 4), trocados no Perfil.
 - **Tutor:** partilha o seu código, aprova os pedidos dos alunos, vê o progresso deles, atribui exercícios específicos (ata 2) e pode desbloquear a unidade seguinte. Um aprendiz pode ter vários tutores (FR-25).
 - **Administrador:** mantém o catálogo (texto, IPA, tipo, lição, dificuldade — FR-14; frases com no máximo 12 palavras — FR-23) e pode **praticar qualquer exercício** em `/admin/praticar`, sem passar pelo percurso.
 - Terminar sessão pede confirmação.
 
 ### Diagramas da boca
-
 São gerados a partir dos traços fonéticos de cada som (`frontend/src/app/core/phonetics.ts` e `frontend/src/app/shared/mouth.ts`). A galeria completa está em `/dev/bocas`.
 
-## Avaliação da pronúncia
 
+## Avaliação da pronúncia
 O motor escolhe-se com `ASSESSMENT_ENGINE` no `.env`:
 
 | Motor | O que faz |
@@ -76,12 +56,11 @@ O motor escolhe-se com `ASSESSMENT_ENGINE` no `.env`:
 Porquê o híbrido: em pt-PT o Azure dá notas, mas não diz que som foi dito, e com letras soltas (ê, ẽ, ũ…) a nota é quase aleatória. O wav2vec2 distingue bem as consoantes e o i/u/o, mas junta é/ê/â/ẽ num só "e".
 
 **Sobre o wav2vec2:**
-
 - No Docker já vem instalado (`WITH_WAV2VEC2: "true"` no `docker-compose.yml`). No 1.º arranque descarrega o modelo (~1,2 GB), que fica no volume `apidata`.
 - Fora do Docker: `pip install -r requirements-engine.txt`. Sem isto, os sons isolados ficam só com o Azure.
 
-## Arranque rápido (Docker)
 
+## Arranque rápido (Docker)
 **Pré-requisitos:** Docker Desktop e uma chave do **Azure Speech** (no portal do Azure, cria um recurso "Speech" e copia a chave e a região em "Keys and Endpoint"; o escalão gratuito F0 chega para testar).
 
 ```bash
@@ -99,8 +78,8 @@ docker compose up -d --build
 
 Sem chave do Azure, a app abre, mas ao gravar aparece "O avaliador de pronúncia não está a funcionar", e a voz de referência passa a usar o edge-tts, que só serve para desenvolver.
 
-## Desenvolvimento
 
+## Desenvolvimento
 Com recarregamento automático: o Docker só corre a base de dados e a API e o frontend correm no computador.
 
 **Pré-requisitos extra:** Node.js 20+ e Python 3.11+.
@@ -140,8 +119,8 @@ python -m pytest
 
 Os testes usam um SQLite temporário e motores falsos, por isso não precisam do Docker nem do Azure.
 
-## Experimentar no telemóvel
 
+## Experimentar no telemóvel
 O telemóvel só deixa usar o microfone em páginas `https`, por isso há um comando próprio para o frontend:
 
 ```bash
@@ -156,8 +135,8 @@ npm run telemovel        # ng serve --host 0.0.0.0 --ssl
 
 A app fala com a API através do próprio `ng serve` (`frontend/proxy.conf.json`), por isso só a porta 4200 tem de estar aberta.
 
-## Configuração (`backend/.env`)
 
+## Configuração (`backend/.env`)
 Copia-se de `backend/.env.example`. O `.env` não vai para o Git; o Docker Compose também o lê.
 
 | Variável | Para que serve |
@@ -172,8 +151,8 @@ Copia-se de `backend/.env.example`. O `.env` não vai para o Git; o Docker Compo
 | `WAV2VEC2_MODEL` | Modelo do Hugging Face usado pelo wav2vec2 |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Conta de administrador criada no arranque, se ainda não existir |
 
-## Estrutura do projeto
 
+## Estrutura do projeto
 ```
 backend/
   app/
@@ -198,16 +177,16 @@ tools/extract_tongue.py  converte os desenhos da boca (ver Créditos)
 iniciar.bat              arranque rápido em Windows
 ```
 
-## Estado atual e trabalho por fazer
 
+## Estado atual e trabalho por fazer
 - [ ] Um aprendiz só poder passar a tutor em casos específicos (hoje pode trocar quando quiser).
 - [ ] Avaliação fiável das vogais fechadas e de algumas nasais (hoje são avaliações aproximadas).
 - [ ] Rever a parte do tutor de ponta a ponta.
 - [ ] Gravações dos sons isolados em `frontend/public/sons/` (ver `LEIA-ME.txt`).
 - [ ] Atualizar o `.cdm` com as alterações ao modelo de dados (ver abaixo).
 
-## Decisões das reuniões
 
+## Decisões das reuniões
 - Tudo em português europeu (ata 1, SRS FR-21).
 - Tema escuro por omissão (ata 4).
 - Aprendiz e tutor são modos da conta, não uma escolha no registo (ata 4).
@@ -216,15 +195,15 @@ iniciar.bat              arranque rápido em Windows
 - Nota mínima de 80% em lições, testes e exercícios do tutor.
 - A gravação mantém o limite de 10 s do SRS (FR-03).
 
-## Alterações ao modelo de dados
 
+## Alterações ao modelo de dados
 Em relação ao `MakeMeSpeak_CD.cdm`. Estão todas marcadas com `AJUSTE` em `backend/app/models.py`; as principais são:
 
 - novas tabelas `unit`, `lesson`, `learner_lesson_progress` e `assignment`;
 - em `user`: `is_admin`, `active_mode`, `theme` e `display_name`, em vez de `role`.
 
-## Créditos
 
+## Créditos
 As formas da língua e do céu da boca na vista lateral foram tiradas dos desenhos
 "Midsagittal articulations" de Richard Wright e Dan McCloy (Universidade de Washington),
 publicados em domínio público (CC0): https://github.com/drammock/phonetics-teaching-assets

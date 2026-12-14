@@ -420,3 +420,23 @@ def test_admin_practice(client):
     r = client.post("/api/admin/practice", headers=h, data={"contentitem_id": str(last["contentitem_id"])},
                     files={"audio": ("a.wav", make_wav(), "audio/wav")})
     assert r.status_code == 403
+
+
+def test_sound_practice(client):
+    """Alfabeto fonético: o aprendiz pratica qualquer som (mesmo de lições bloqueadas) e nada fica guardado."""
+    h = register(client, "alfabeto@x.pt")
+    sounds = client.get("/api/practice/sounds", headers=h).json()
+    assert {"a", "ɛ", "ɐ̃", "j", "w", "p", "ʃ", "ʎ", "ɾ", "ʁ"} <= set(sounds) and len(sounds) == 35
+    assert sounds["a"]["text"] == "á" and sounds["ʃ"]["text"] == "cha"  # consoantes com "a"
+    cha = sounds["ʃ"]  # Unidade 2, ainda bloqueada
+    FakeEngine.next_ipa = "ʃ a"
+    r = client.post("/api/practice", headers=h, data={"contentitem_id": str(cha["contentitem_id"])},
+                    files={"audio": ("a.wav", make_wav(), "audio/wav")})
+    assert r.status_code == 200 and r.json()["score"] == 100 and r.json()["attempt_id"] is None
+    assert client.get("/api/progress", headers=h).json()["streak"] == 0  # não contou como treino
+    # só os exercícios dos sons: uma palavra da Unidade 3 não serve
+    word = client.get("/api/content", headers={"Authorization": "Bearer " + client.post(
+        "/api/auth/login", json={"email": "admin@makemespeak.pt", "password": "admin123"}).json()["token"]}).json()[-1]
+    r = client.post("/api/practice", headers=h, data={"contentitem_id": str(word["contentitem_id"])},
+                    files={"audio": ("a.wav", make_wav(), "audio/wav")})
+    assert r.status_code == 404

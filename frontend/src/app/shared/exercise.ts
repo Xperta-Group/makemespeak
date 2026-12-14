@@ -256,6 +256,8 @@ export class Exercise implements OnDestroy {
   readonly allowRetry = input(true);
   /** Prática livre do administrador: avalia sem guardar nada. */
   readonly practice = input(false);
+  /** Prática livre de um som no alfabeto fonético (aprendiz): avalia sem guardar nada. */
+  readonly soundPractice = input(false);
   /** Emite a pontuação da última tentativa quando o aprendiz carrega em Continuar. */
   readonly done = output<number>();
 
@@ -361,7 +363,8 @@ export class Exercise implements OnDestroy {
       form.append('contentitem_id', String(this.item().contentitem_id));
       if (this.assignmentId() != null) form.append('assignment_id', String(this.assignmentId()));
       form.append('audio', wav, 'gravacao.wav');
-      const url = this.practice() ? `${API_URL}/admin/practice` : `${API_URL}/attempts`;
+      const url = this.practice() ? `${API_URL}/admin/practice`
+        : this.soundPractice() ? `${API_URL}/practice` : `${API_URL}/attempts`;
       const r = await firstValueFrom(this.http.post<AttemptResult>(url, form));
       this.result.set(r);
       this.attempted.set(true);

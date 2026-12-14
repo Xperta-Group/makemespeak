@@ -1,7 +1,11 @@
+import { HttpClient } from '@angular/common/http';
 import { Component, DestroyRef, ElementRef, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
+import { API_URL, Item } from '../core/api';
+import { AuthService } from '../core/auth.service';
 import { SOUNDS, SoundInfo } from '../core/phonetics';
 import { speakSound } from '../core/speech';
+import { Exercise } from '../shared/exercise';
 import { Icon } from '../shared/icon';
 import { Mouth } from '../shared/mouth';
 
@@ -15,7 +19,7 @@ const WIDE = '(min-width: 600px)';
  */
 @Component({
   selector: 'mms-ipa',
-  imports: [Icon, Mouth],
+  imports: [Exercise, Icon, Mouth],
   template: `
     <div class="screen">
       <div style="height:16px"></div>
@@ -44,6 +48,26 @@ const WIDE = '(min-width: 600px)';
                   </div>
                   <p>{{ sel.howTo }}</p>
                   <mms-mouth [symbol]="sel.symbol" />
+
+                  <!-- Prática livre (só aprendizes): não conta para o percurso nem para o progresso -->
+                  @if (practiceItems()?.[sel.symbol]; as item) {
+                    @if (practising()) {
+                      <div class="practice">
+                        <div class="practice-head">
+                          <span>Praticar <span class="ipa">{{ item.text }}</span></span>
+                          <button class="close" type="button" (click)="practising.set(false)" aria-label="Fechar a prática">
+                            <mms-icon name="x" [size]="16" [stroke]="3" />
+                          </button>
+                        </div>
+                        <p class="muted note">Só treino: não conta para as lições nem para o progresso.</p>
+                        <mms-exercise [item]="item" [soundPractice]="true" (done)="practising.set(false)" />
+                      </div>
+                    } @else {
+                      <button class="btn practice-btn" type="button" (click)="practising.set(true)">
+                        <mms-icon name="mic" [size]="18" /> Praticar este som
+                      </button>
+                    }
+                  }
                 </div>
               }
             }
@@ -78,6 +102,14 @@ const WIDE = '(min-width: 600px)';
     .name { font-weight: 700; font-size: 1.05rem; }
     .example { color: var(--text); font-size: 1.15rem; }
     .detail p { font-size: 0.92rem; margin: 12px 0 14px; }
+    .practice-btn { margin-top: 14px; width: 100%; }
+    .practice { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; }
+    .practice-head { display: flex; align-items: center; justify-content: space-between; font-weight: 700; }
+    .practice .note { font-size: 0.8rem; margin: 4px 0 10px; }
+    .close {
+      width: 32px; height: 32px; border-radius: 50%; border: none; cursor: pointer;
+      background: var(--surface-2); color: var(--text); display: flex; align-items: center; justify-content: center;
+    }
     .listen {
       width: 44px; height: 44px; border-radius: 50%; border: none; cursor: pointer; flex-shrink: 0;
       background: var(--primary); color: var(--on-primary); display: flex; align-items: center; justify-content: center;
@@ -94,6 +126,7 @@ export class IpaPage {
     const update = () => this.cols.set(this.mq.matches && !this.phone ? 9 : 6);
     this.mq.addEventListener('change', update);
     inject(DestroyRef).onDestroy(() => this.mq.removeEventListener('change', update));
+    this.loadPractice();
 
     // Vindo do "Som do dia" (Início): abre logo esse som
     const slug = inject(ActivatedRoute).snapshot.queryParamMap.get('som');
@@ -117,7 +150,18 @@ export class IpaPage {
     return Math.min(length - 1, Math.floor(i / cols) * cols + cols - 1);
   }
 
+  /** Exercício de cada som (por símbolo IPA), para a prática livre. Só para aprendizes. */
+  protected readonly practiceItems = signal<Record<string, Item> | null>(null);
+  protected readonly practising = signal(false);
+
+  private loadPractice(): void {
+    if (inject(AuthService).mode() !== 'learner') return;
+    inject(HttpClient).get<Record<string, Item>>(`${API_URL}/practice/sounds`)
+      .subscribe({ next: (items) => this.practiceItems.set(items), error: () => this.practiceItems.set(null) });
+  }
+
   protected toggle(s: SoundInfo): void {
+    this.practising.set(false);
     this.selected.set(this.selected() === s ? null : s);
     if (this.selected()) {
       setTimeout(() => this.host.nativeElement.querySelector('.detail')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));

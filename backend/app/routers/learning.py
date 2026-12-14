@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import (
-    Assignment, Attempt, AttemptSoundDetail, ContentItem, IpaSymbol, Learner, LearnerLessonProgress, Lesson,
+    Assignment, Attempt, AttemptSoundDetail, ContentItem, IpaSymbol, Learner, LearnerLessonProgress, Lesson, Unit,
 )
 from ..security import current_learner
 from ..services import assessment
@@ -103,6 +103,50 @@ def attempt_response(attempt_id: int | None, item: ContentItem, result: assessme
             for s in result.sounds
         ],
     }
+
+
+# ---------------------------------------------------------------- prática livre no alfabeto fonético
+
+# Unidades 1 (vogais) e 2 (consoantes): um exercício por som do alfabeto
+SOUND_UNITS = (1, 2)
+
+
+def sound_practice_items(db: Session) -> dict[str, ContentItem]:
+    """O exercício de cada som (o primeiro das lições das Unidades 1 e 2, sem os testes)."""
+    rows = db.scalars(
+        select(ContentItem).join(Lesson).join(Unit)
+        .where(Unit.learning_level.in_(SOUND_UNITS), Lesson.is_test.is_(False), ContentItem.target_symbol.is_not(None))
+        .order_by(Unit.learning_level, Lesson.position, ContentItem.position)
+    )
+    items: dict[str, ContentItem] = {}
+    for item in rows:
+        items.setdefault(item.target_symbol, item)
+    return items
+
+
+@router.get("/practice/sounds")
+def practice_sounds(_: Learner = Depends(current_learner), db: Session = Depends(get_db)):
+    """Exercício para praticar cada som no alfabeto fonético, por símbolo IPA."""
+    return {symbol: item_dict(item) for symbol, item in sound_practice_items(db).items()}
+
+
+@router.post("/practice")
+async def practice_sound(
+    contentitem_id: int = Form(...),
+    audio: UploadFile = File(...),
+    _: Learner = Depends(current_learner),
+    db: Session = Depends(get_db),
+):
+    """Prática livre de um som do alfabeto: qualquer som, mesmo de lições bloqueadas.
+    É só treino: não fica guardada, não desbloqueia lições nem entra no Progresso."""
+    item = db.get(ContentItem, contentitem_id)
+    if item is None or item not in sound_practice_items(db).values():
+        raise HTTPException(404, "Este som não está disponível para prática livre")
+    try:
+        result = await assess_upload(item, audio)
+    except assessment.AssessmentError as exc:
+        return assessment_error(exc)
+    return attempt_response(None, item, result)
 
 
 @router.post("/attempts")

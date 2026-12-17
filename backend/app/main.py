@@ -1,4 +1,5 @@
 import logging
+import os
 import threading
 from contextlib import asynccontextmanager
 
@@ -17,6 +18,14 @@ logging.basicConfig(level=logging.INFO)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if os.environ.get("VERCEL") and (
+        settings.jwt_secret.startswith(("dev-secret", "muda-isto"))
+        or settings.admin_password == "admin123"
+    ):
+        raise RuntimeError(
+            "Online, a app não arranca com os valores de exemplo: define JWT_SECRET e "
+            "ADMIN_PASSWORD nas Environment Variables do projeto no Vercel"
+        )
     # Provisório: cria as tabelas no arranque. Mais tarde passamos a usar Alembic.
     Base.metadata.create_all(engine)
     with SessionLocal() as db:

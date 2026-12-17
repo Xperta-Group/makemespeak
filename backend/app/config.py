@@ -1,3 +1,5 @@
+import os
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -22,7 +24,8 @@ class Settings(BaseSettings):
     azure_speech_voice: str = "pt-PT-RaquelNeural"
     azure_match_threshold: int = 60  # nota mínima (0–100) para um som contar como certo
 
-    tts_cache_dir: str = "tts_cache"
+    # No Vercel só a pasta /tmp aceita escrita (e é apagada quando a instância desliga)
+    tts_cache_dir: str = "/tmp/tts_cache" if os.environ.get("VERCEL") else "tts_cache"
 
     admin_email: str = "admin@makemespeak.pt"
     admin_password: str = "admin123"

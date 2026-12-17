@@ -19,7 +19,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
 from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from ..config import settings
 
@@ -56,9 +56,16 @@ async def tts(
             raise HTTPException(503, "Não foi possível gerar o áudio de referência") from exc
         if not audio:
             raise HTTPException(503, "Não foi possível gerar o áudio de referência")
-        CACHE.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(audio)
-    return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=604800"})
+        try:
+            CACHE.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(audio)
+        except OSError as exc:  # disco só de leitura: devolver o áudio sem o guardar
+            log.warning("Áudio de referência sem cache: %s", exc)
+            return Response(audio, media_type="audio/mpeg", headers=_CACHE_HEADERS)
+    return FileResponse(path, media_type="audio/mpeg", headers=_CACHE_HEADERS)
+
+
+_CACHE_HEADERS = {"Cache-Control": "public, max-age=604800"}
 
 
 def _clean_ipa(ipa: str | None) -> str | None:

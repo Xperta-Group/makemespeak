@@ -1,0 +1,70 @@
+# MakeMeSpeak no servidor (Oracle Cloud): PostgreSQL + API (Azure + wav2vec2) + app + HTTPS.
+#   docker compose -f docker-compose.prod.yml up -d --build
+# A configuração vem do .env na raiz (copiar de .env.prod.example). Guia: DEPLOY-ORACLE.md
+# Para correr no computador continua a usar-se o docker-compose.yml.
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: makemespeak
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: makemespeak
+    # sem "ports": a base de dados só é acessível pela API, não pela internet
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U makemespeak -d makemespeak"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./backend
+      args:
+        WITH_WAV2VEC2: "true"  # motor local para os sons isolados (Unidades 1 e 2)
+        BAKE_MODEL: "true"     # modelo (~1,2 GB) dentro da imagem, descarregado no build
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://makemespeak:${POSTGRES_PASSWORD}@db:5432/makemespeak
+      TTS_CACHE_DIR: /data/tts_cache
+      # o modelo já está na imagem: não ir ao Hugging Face no arranque
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      # recusa arrancar com JWT_SECRET ou ADMIN_PASSWORD de exemplo
+      MAKEMESPEAK_PRODUCTION: "1"
+    volumes:
+      - apidata:/data
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    environment:
+      DOMAIN: ${DOMAIN:?Falta DOMAIN no .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  apidata:
+  caddy_data:
+  caddy_config:

@@ -136,6 +136,10 @@ npm run telemovel        # ng serve --host 0.0.0.0 --ssl
 A app fala com a API através do próprio `ng serve` (`frontend/proxy.conf.json`), por isso só a porta 4200 tem de estar aberta.
 
 
+## Pôr online
+A app corre num servidor grátis da Oracle Cloud com o `docker-compose.prod.yml` (o mesmo motor de avaliação, com HTTPS e cópias diárias da base de dados). Passo a passo em [`DEPLOY-ORACLE.md`](DEPLOY-ORACLE.md).
+
+
 ## Configuração (`backend/.env`)
 Copia-se de `backend/.env.example`. O `.env` não vai para o Git; o Docker Compose também o lê.
 

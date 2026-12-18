@@ -9,3 +9,4 @@ __pycache__/
 tts_cache/
 .vercel/
 .env*.local
+backups/

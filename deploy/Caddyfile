@@ -1,0 +1,6 @@
+# HTTPS automático (Let's Encrypt) para o endereço em DOMAIN no .env.
+# Sem HTTPS o browser do telemóvel não deixa usar o microfone.
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy web:80
+}

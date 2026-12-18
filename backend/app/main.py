@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.engine import make_url
 
 from . import models  # noqa: F401  (regista as tabelas)
 from .config import settings
@@ -16,8 +17,9 @@ from .services import assessment
 logging.basicConfig(level=logging.INFO)
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
+def _arrancar() -> None:
+    db_url = make_url(settings.database_url)  # sem a password: só para os logs
+    logging.info("Base de dados: %s em %s:%s", db_url.drivername, db_url.host or "-", db_url.port or "-")
     if (os.environ.get("VERCEL") or os.environ.get("MAKEMESPEAK_PRODUCTION")) and (
         settings.jwt_secret.startswith(("dev-secret", "muda-isto"))
         or settings.admin_password == "admin123"
@@ -34,6 +36,16 @@ async def lifespan(app: FastAPI):
     threading.Thread(target=assessment.warm_up, daemon=True).start()
     if settings.jwt_secret.startswith("dev-secret"):
         logging.warning("JWT_SECRET por definir: usa o .env antes de pôr a app online")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        _arrancar()
+    except Exception as exc:
+        # Numa só linha: no Vercel os tracebacks longos aparecem cortados nos logs
+        logging.error("Arranque falhou (%s): %s", type(exc).__name__, exc)
+        raise
     yield
 
 

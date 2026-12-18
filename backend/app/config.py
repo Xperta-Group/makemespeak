@@ -1,5 +1,6 @@
 import os
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,6 +30,15 @@ class Settings(BaseSettings):
 
     admin_email: str = "admin@makemespeak.pt"
     admin_password: str = "admin123"
+
+    @field_validator("database_url")
+    @classmethod
+    def _driver_psycopg(cls, url: str) -> str:
+        """O Supabase e outros dão o endereço como postgresql:// ou postgres://; a API usa o psycopg 3."""
+        for prefix in ("postgresql://", "postgres://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg://" + url[len(prefix):]
+        return url
 
 
 settings = Settings()

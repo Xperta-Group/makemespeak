@@ -5,7 +5,7 @@ Ficam dois projetos no Vercel, ligados ao mesmo repositório:
 | Projeto Vercel | Root Directory | O que é |
 |---|---|---|
 | `makemespeak` | `frontend` | App Angular. Reencaminha `/api/...` para o backend (ver `frontend/vercel.json`). |
-| `makemespeak-api` | `backend` | API FastAPI (`backend/index.py`), na região de Frankfurt (`fra1`). |
+| `makemespeak-api` | `backend` | API FastAPI (`backend/index.py`), na região de Dublin (`dub1`), junto do Supabase. |
 
 A base de dados fica no Supabase e a avaliação de pronúncia continua no Azure Speech.
 Localmente nada muda: `docker compose up` e `uvicorn app.main:app` funcionam como antes.
@@ -20,7 +20,7 @@ Localmente nada muda: `docker compose up` e `uvicorn app.main:app` funcionam com
 
 ## 1. Base de dados (Supabase)
 
-1. Em supabase.com, **New project**, região **Central EU (Frankfurt)**. Guardem a password.
+1. Em supabase.com, **New project**, região **West EU (Ireland)**. Guardem a password.
 2. No projeto, botão **Connect** → **Transaction pooler** (porta **6543**). Copiem o endereço.
 3. Ajustem-no para o formato que a API usa:
    - trocar `postgresql://` por `postgresql+psycopg://`
